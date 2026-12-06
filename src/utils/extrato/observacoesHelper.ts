@@ -65,6 +65,10 @@ export function obterNomeBanco(codigo: string): string {
       return 'Banco Inter';
     case '756':
       return 'Sicoob';
+    case '323':
+      return 'Mercado Pago';
+    case '290':
+      return 'PagSeguro';
     case '748':
       return 'Sicredi';
     case '422':

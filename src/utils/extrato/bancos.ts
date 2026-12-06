@@ -5,6 +5,7 @@ import { DefinicaoBanco, ErroBancoNaoSuportado, ExtratoLido } from './tipos';
 import { parsearOfx } from './parsers/ofx';
 import { parsearSantanderXlsx } from './parsers/santanderXlsx';
 import { parsearSicoobPdf } from './parsers/sicoobPdf';
+import { parsearMercadoPagoPdf, pareceExtratoMercadoPago, CODIGO_MERCADO_PAGO } from './parsers/mercadoPagoPdf';
 
 /**
  * Definição do Banco Santander (Código 033)
@@ -95,12 +96,30 @@ export const BANCO_SICOOB: DefinicaoBanco = {
 };
 
 /**
+ * Definição do Mercado Pago (Código 323) - extrato PDF (Parte 28)
+ */
+export const BANCO_MERCADO_PAGO: DefinicaoBanco = {
+  codigo: CODIGO_MERCADO_PAGO,
+  nome: 'Mercado Pago',
+  formatosSuportados: ['pdf'],
+  detectar: (contexto) =>
+    contexto.formato === 'pdf' && !!contexto.itensPdf && contexto.itensPdf.length > 0 && pareceExtratoMercadoPago(contexto.itensPdf),
+  parser: async (contexto): Promise<ExtratoLido> => {
+    if (contexto.formato !== 'pdf' || !contexto.itensPdf || contexto.itensPdf.length === 0) {
+      throw new ErroBancoNaoSuportado('Itens de texto PDF não fornecidos para o parser do Mercado Pago.');
+    }
+    return parsearMercadoPagoPdf(contexto.itensPdf);
+  }
+};
+
+/**
  * Registro de todos os bancos homologados no sistema
  * Pronto para expansão (outros bancos podem ser plugados aqui)
  */
 export const BANCOS_REGISTRADOS: DefinicaoBanco[] = [
   BANCO_SANTANDER,
   BANCO_SICOOB,
+  BANCO_MERCADO_PAGO,
 ];
 
 /**

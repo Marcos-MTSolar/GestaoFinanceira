@@ -10,6 +10,7 @@ export * from './detectarBanco';
 export * from './parsers/ofx';
 export * from './parsers/santanderXlsx';
 export * from './parsers/sicoobPdf';
+export * from './parsers/mercadoPagoPdf';
 export * from './resolverConta';
 export * from './assinatura';
 export * from './classificarDuplicatas';
