@@ -104,10 +104,11 @@ function diferencaDias(inicio: string, fim: string): number {
  * determina o ano correto:
  * - Se já contiver ano, formata diretamente em YYYY-MM-DD
  * - Se for dd/mm:
- *   - Usa o ano do fim do período
+ *   - Se o período está dentro de um único ano, usa esse ano (Parte 25)
+ *   - Senão, usa o ano do fim do período
  *   - Se (mm, dd) > (mm do fim, dd do fim) → usa ano anterior
  */
-function inferirAno(dataTexto: string, periodoInicio: string, periodoFim: string): string {
+export function inferirAno(dataTexto: string, periodoInicio: string, periodoFim: string): string {
   const partes = dataTexto.split('/');
   if (partes.length === 3) {
     return dmAnoParaIso(partes[0], partes[1], partes[2]);
@@ -117,6 +118,14 @@ function inferirAno(dataTexto: string, periodoInicio: string, periodoFim: string
   const anoFim = parseInt(periodoFim.slice(0, 4), 10);
   const mesFim = periodoFim.slice(5, 7);
   const diaFim = periodoFim.slice(8, 10);
+
+  // Parte 25: período dentro de um único ano → todas as datas dd/mm pertencem a esse ano.
+  // O Sicoob pode listar lançamentos datados depois do fim do período (ex.: 07/12 num
+  // extrato 01/12–06/12); a regra do "ano anterior" só vale para períodos que viram o ano.
+  const anoInicio = parseInt(periodoInicio.slice(0, 4), 10);
+  if (anoInicio === anoFim) {
+    return dmAnoParaIso(dd, mm, String(anoFim));
+  }
 
   const chkMm = mm.padStart(2, '0');
   const chkDd = dd.padStart(2, '0');
