@@ -6,6 +6,8 @@ import { formatarMoeda, formatarDataBR, formatarCpfCnpj, formatarTelefone, obter
 import { exportarFolhaCSV } from '../utils/csvExporter';
 import { dividirQuinzenas, dataDoDiaNaCompetencia, ConfigQuinzenal, CONFIG_QUINZENAL_PADRAO } from '../utils/quinzena';
 import { calcularDescontosRecorrentes } from '../utils/descontos';
+import { calcularBeneficiosPorDia } from '../utils/folha/diasUteis';
+import type { TipoDescontoRecorrente } from '../types';
 import {
   Funcionario,
   LancamentoFolha,
@@ -2056,7 +2058,7 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
   const [nome, setNome] = useState('');
   const [cpf, setCpf] = useState('');
   const [rg, setRg] = useState('');
-  const [dataNascimento, setDataNascimento] = useState('1992-01-01');
+  const [dataNascimento, setDataNascimento] = useState('');
   const [telefone, setTelefone] = useState('');
   const [email, setEmail] = useState('');
   const [endereco, setEndereco] = useState('');
@@ -2092,10 +2094,11 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
   const [pagValor2Auto, setPagValor2Auto] = useState<boolean>(true);
 
   // 4. Benefícios
-  const [beneficios, setBeneficios] = useState<BeneficioFuncionario[]>([
-    { id: 'b1', nome: 'Vale-Alimentação / Refeição', valor: 450.00 },
-    { id: 'b2', nome: 'Vale-Transporte', valor: 220.00 },
-  ]);
+  const [beneficios, setBeneficios] = useState<BeneficioFuncionario[]>([]);
+  // Parte 27: VT e alimentação calculados por dia trabalhado (seg-sex menos feriados)
+  const [vtValorPassagem, setVtValorPassagem] = useState('');
+  const [vtPassagensPorDia, setVtPassagensPorDia] = useState('2');
+  const [alimentacaoValorDia, setAlimentacaoValorDia] = useState('');
   const [novoBenefNome, setNovoBenefNome] = useState('');
   const [novoBenefValor, setNovoBenefValor] = useState('');
 
@@ -2167,6 +2170,9 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
       }
 
       setBeneficios(funcionarioParaEditar.beneficios || []);
+      setVtValorPassagem(funcionarioParaEditar.vt_valor_passagem ? String(funcionarioParaEditar.vt_valor_passagem) : '');
+      setVtPassagensPorDia(String(funcionarioParaEditar.vt_passagens_por_dia ?? 2));
+      setAlimentacaoValorDia(funcionarioParaEditar.alimentacao_valor_dia ? String(funcionarioParaEditar.alimentacao_valor_dia) : '');
       setInssPatronal(String(funcionarioParaEditar.inss_patronal_percentual));
       setFgts(String(funcionarioParaEditar.fgts_percentual));
       setProvisaoFerias(String(funcionarioParaEditar.provisao_ferias_percentual));
@@ -2185,7 +2191,7 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
       setNome('');
       setCpf('');
       setRg('');
-      setDataNascimento('1994-05-10');
+      setDataNascimento('');
       setTelefone('');
       setEmail('');
       setEndereco('');
@@ -2210,12 +2216,12 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
       setAdicionalPercentual('30');
       setAdicionalValorFixo('0');
 
-      setBeneficios([
-        { id: 'b1', nome: 'Vale-Alimentação / Refeição', valor: 450.00 },
-        { id: 'b2', nome: 'Vale-Transporte', valor: 220.00 },
-      ]);
+      setBeneficios([]);
+      setVtValorPassagem('4.5');
+      setVtPassagensPorDia('2');
+      setAlimentacaoValorDia('20');
 
-      setInssPatronal('20.0');
+      setInssPatronal('0');
       setFgts('8.0');
       setProvisaoFerias('11.11');
       setProvisao13('8.33');
@@ -2239,7 +2245,17 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
       ? sBase * ((Number(adicionalPercentual) || 0) / 100)
       : Number(adicionalValorFixo) || 0;
     const bruta = sBase + adic;
-    const totalBen = beneficios.reduce((acc, b) => acc + (b.valor || 0), 0);
+    const hojeRef = new Date();
+    const porDia = calcularBeneficiosPorDia({
+      vtValorPassagem: Number(vtValorPassagem) || 0,
+      vtPassagensPorDia: Number(vtPassagensPorDia) || 0,
+      alimentacaoValorDia: Number(alimentacaoValorDia) || 0,
+      salarioBase: sBase,
+      ano: hojeRef.getFullYear(),
+      mes: hojeRef.getMonth() + 1,
+      feriadosExtras: dbService.getConfiguracoes().feriados_extras,
+    });
+    const totalBen = beneficios.reduce((acc, b) => acc + (b.valor || 0), 0) + porDia.custoTotal;
 
     const isCLT = tipoContrato === 'CLT';
     const isProlabore = tipoContrato === 'prolabore';
@@ -2260,7 +2276,7 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
       encargosProvisoes: totalEncargos,
       custoTotalMensal: custoFinal,
     };
-  }, [salarioBase, adicionalTipo, adicionalPercentual, adicionalValorFixo, beneficios, tipoContrato, inssPatronal, fgts, provisaoFerias, provisao13, outrosEncargos]);
+  }, [salarioBase, adicionalTipo, adicionalPercentual, adicionalValorFixo, beneficios, tipoContrato, inssPatronal, fgts, provisaoFerias, provisao13, outrosEncargos, vtValorPassagem, vtPassagensPorDia, alimentacaoValorDia]);
 
   // D4: Validação da configuração quinzenal ao salvar
   const validarQuinzenal = (): string | null => {
@@ -2311,7 +2327,7 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
       if (!d.nome.trim()) {
         return 'Todos os descontos recorrentes devem ter um nome preenchido.';
       }
-      if (isNaN(d.valor) || d.valor <= 0) {
+      if (d.tipo !== 'inss_clt' && d.tipo !== 'inss_prolabore' && (isNaN(d.valor) || d.valor <= 0)) {
         return `O desconto "${d.nome}" deve possuir um valor maior que zero.`;
       }
       if (d.tipo === 'percentual' && d.valor > 100) {
@@ -2383,6 +2399,9 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
         : {}),
 
       beneficios,
+      vt_valor_passagem: Number(vtValorPassagem) || 0,
+      vt_passagens_por_dia: Number(vtPassagensPorDia) || 0,
+      alimentacao_valor_dia: Number(alimentacaoValorDia) || 0,
       inss_patronal_percentual: Number(inssPatronal) || 0,
       fgts_percentual: Number(fgts) || 0,
       provisao_ferias_percentual: Number(provisaoFerias) || 0,
@@ -2919,11 +2938,23 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
                         type="button"
                         onClick={() => {
                           const newId = `desc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-                          setDescontosRec(prev => [...prev, { id: newId, nome: 'INSS do sócio', tipo: 'percentual', valor: 11, base: 'bruto', ativo: true }]);
+                          setDescontosRec(prev => [...prev, { id: newId, nome: 'INSS do sócio', tipo: 'inss_prolabore', valor: 11, base: 'bruto', ativo: true }]);
                         }}
                         className="px-2 py-1 text-[10px] font-semibold bg-white text-[#003064] border border-[#003064]/30 rounded-lg hover:bg-blue-50 transition-colors"
                       >
-                        + INSS do sócio 11% (base: bruto)
+                        + INSS do sócio 11% (limitado ao teto)
+                      </button>
+                    )}
+                    {tipoContrato !== 'prolabore' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newId = `desc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+                          setDescontosRec(prev => [...prev, { id: newId, nome: 'INSS', tipo: 'inss_clt', valor: 0, base: 'bruto', ativo: true }]);
+                        }}
+                        className="px-2 py-1 text-[10px] font-semibold bg-white text-[#003064] border border-[#003064]/30 rounded-lg hover:bg-blue-50 transition-colors"
+                      >
+                        + INSS CLT (tabela progressiva 2026)
                       </button>
                     )}
                     <button
@@ -2994,18 +3025,21 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
                       <select
                         value={d.tipo}
                         onChange={(e) => {
-                          const val = e.target.value as 'percentual' | 'fixo';
+                          const val = e.target.value as TipoDescontoRecorrente;
                           setDescontosRec(prev => prev.map((item, i) => i === index ? { ...item, tipo: val } : item));
                         }}
                         className="px-2 py-1 border border-slate-300 rounded-lg bg-white font-medium"
                       >
                         <option value="percentual">%</option>
                         <option value="fixo">R$ fixo</option>
+                        <option value="inss_clt">INSS CLT (tabela)</option>
+                        <option value="inss_prolabore">INSS sócio 11% (teto)</option>
                       </select>
                       <input
                         type="number"
                         step="0.01"
                         min="0"
+                        disabled={d.tipo === 'inss_clt' || d.tipo === 'inss_prolabore'}
                         value={d.valor}
                         onChange={(e) => {
                           const val = Number(e.target.value) || 0;
@@ -3016,6 +3050,7 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
                       />
                       <select
                         value={d.base}
+                        disabled={d.tipo === 'inss_clt' || d.tipo === 'inss_prolabore'}
                         onChange={(e) => {
                           const val = e.target.value as 'salario_base' | 'bruto';
                           setDescontosRec(prev => prev.map((item, i) => i === index ? { ...item, base: val } : item));
@@ -3083,6 +3118,32 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
             <div className="flex items-center justify-between">
               <span className="font-semibold text-slate-700">Benefícios Mensais Concedidos</span>
               <span className="text-slate-400">Total: {formatarMoeda(calculoCustoEmpresa.beneficios)}</span>
+            </div>
+
+            {/* Parte 27: benefícios por dia trabalhado */}
+            <div className="p-3 bg-blue-50/60 border border-blue-100 rounded-xl space-y-2">
+              <p className="font-semibold text-[#003064]">Vale-transporte e alimentação por dia trabalhado</p>
+              <p className="text-[10px] text-slate-500">
+                Calculados com os dias de segunda a sexta do mês, descontando feriados nacionais e os cadastrados em Configurações.
+                Deixe em branco/zero para não usar. O VT é pago junto com a 2ª quinzena e o desconto do empregado é de 6% do salário base.
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Passagem (R$)</label>
+                  <input type="number" step="0.01" min="0" value={vtValorPassagem} onChange={(e) => setVtValorPassagem(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-xl text-center font-bold" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Passagens/dia</label>
+                  <input type="number" step="1" min="0" value={vtPassagensPorDia} onChange={(e) => setVtPassagensPorDia(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-xl text-center font-bold" />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">Alimentação/dia (R$)</label>
+                  <input type="number" step="0.01" min="0" value={alimentacaoValorDia} onChange={(e) => setAlimentacaoValorDia(e.target.value)}
+                    className="w-full px-2.5 py-1.5 border border-slate-300 rounded-xl text-center font-bold" />
+                </div>
+              </div>
             </div>
 
             {/* Adicionar Benefício */}
@@ -3163,7 +3224,7 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">INSS Patronal (%)</label>
+                  <label className="block text-[11px] font-semibold text-slate-700 mb-1" title="No Simples Nacional (Anexos I, III e V) a contribuição patronal já está no DAS: use 0. Só o Anexo IV paga 20% à parte. Confirme com o contador.">INSS Patronal (%)</label>
                   <input
                     type="number"
                     step="0.1"

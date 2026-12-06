@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { ConfiguracoesEmpresa, UsuarioAutorizado, PapelUsuario, RegistroAuditoria } from '../types';
 import { Modal } from '../components/Modal';
 import { ModalMesclarCategorias } from '../components/ModalMesclarCategorias';
+import { CalendarioFeriados } from '../components/CalendarioFeriados';
 import { exportarTabelaGenericaCSV } from '../utils/csvExporter';
 import {
   Settings,
@@ -934,6 +935,16 @@ export const Configuracoes: React.FC = () => {
           </div>
         </div>
       </form>
+
+      {/* Parte 27: calendário de feriados para RH e contabilidade */}
+      <CalendarioFeriados
+        feriadosExtras={config.feriados_extras || []}
+        somenteLeitura={!isAdmin}
+        onChange={(lista) => {
+          setConfig({ ...config, feriados_extras: lista });
+          if (isAdmin) dbService.saveConfiguracoes({ ...dbService.getConfiguracoes(), feriados_extras: lista });
+        }}
+      />
 
       {/* Modal Adicionar Usuário */}
       <Modal

@@ -92,6 +92,7 @@ import {
   deduplicarCategorias,
 } from '../utils/categorias';
 import { calcularDescontosRecorrentes } from '../utils/descontos';
+import { calcularBeneficiosPorDia } from '../utils/folha/diasUteis';
 import { CONFIG_QUINZENAL_PADRAO, dataDoDiaNaCompetencia, dividirQuinzenas } from '../utils/quinzena';
 import { montarBalanco, ItemManualBalanco } from '../utils/balanco';
 import { gerarAssinaturaFraca } from '../utils/extrato/assinatura';
@@ -2561,24 +2562,23 @@ export const dbService = {
   },
 
   obterResumoFolha() {
-    const config = this.getConfiguracoes();
     const funcionarios = this.getFuncionarios().filter((f) => f.status === 'ativo');
-    const funcionariosAtivos = funcionarios.length || 8;
-    const salariosBase = funcionarios.reduce((acc, f) => acc + f.salario_base, 0) || 26500.0;
-    const inssPercent = config.encargos_inss || 20.0;
-    const fgtsPercent = config.encargos_fgts || 8.0;
-    const encargoINSS = +(salariosBase * (inssPercent / 100)).toFixed(2);
-    const encargoFGTS = +(salariosBase * (fgtsPercent / 100)).toFixed(2);
-    const custoTotalMensal = +(salariosBase + encargoINSS + encargoFGTS).toFixed(2);
+    const calcs = funcionarios.map((f) => this.calcularCustoTotalFuncionario(f));
+    const soma = (fn: (c: (typeof calcs)[number]) => number) => +calcs.reduce((acc, c) => acc + fn(c), 0).toFixed(2);
+    const salariosBase = +funcionarios.reduce((acc, f) => acc + f.salario_base, 0).toFixed(2);
+    const remuneracaoBruta = soma((c) => c.remuneracaoBruta);
+    const encargoINSS = soma((c) => c.inssPatronal);
+    const encargoFGTS = soma((c) => c.fgts);
+    const pct = (v: number) => (remuneracaoBruta > 0 ? +((v / remuneracaoBruta) * 100).toFixed(1) : 0);
 
     return {
-      funcionariosAtivos,
+      funcionariosAtivos: funcionarios.length,
       salariosBase,
-      inssPercent,
-      fgtsPercent,
+      inssPercent: pct(encargoINSS),
+      fgtsPercent: pct(encargoFGTS),
       encargoINSS,
       encargoFGTS,
-      custoTotalMensal,
+      custoTotalMensal: soma((c) => c.custoTotalMensal),
     };
   },
 
@@ -3132,7 +3132,7 @@ export const dbService = {
     };
   },
 
-  calcularCustoTotalFuncionario(f: Funcionario) {
+  calcularCustoTotalFuncionario(f: Funcionario, referencia?: { ano: number; mes: number }) {
     if (!f) {
       return {
         salarioBase: 0,
@@ -3156,7 +3156,21 @@ export const dbService = {
         : +(f.adicional_valor_fixo || 0).toFixed(2);
 
     const remuneracaoBruta = +(salarioBase + adicionalValor).toFixed(2);
-    const totalBeneficios = +(f.beneficios || []).reduce((acc, b) => acc + (b.valor || 0), 0).toFixed(2);
+    const hoje = new Date();
+    const ref = referencia || { ano: hoje.getFullYear(), mes: hoje.getMonth() + 1 };
+    const temBeneficioPorDia = (f.vt_valor_passagem || 0) > 0 || (f.alimentacao_valor_dia || 0) > 0;
+    const beneficiosPorDia = temBeneficioPorDia
+      ? calcularBeneficiosPorDia({
+          vtValorPassagem: f.vt_valor_passagem,
+          vtPassagensPorDia: f.vt_passagens_por_dia,
+          alimentacaoValorDia: f.alimentacao_valor_dia,
+          salarioBase,
+          ano: ref.ano,
+          mes: ref.mes,
+          feriadosExtras: this.getConfiguracoes().feriados_extras,
+        }).custoTotal
+      : 0;
+    const totalBeneficios = +((f.beneficios || []).reduce((acc, b) => acc + (b.valor || 0), 0) + beneficiosPorDia).toFixed(2);
 
     const isCLT = f.tipo_contrato === 'CLT';
     const isProlabore = f.tipo_contrato === 'prolabore';

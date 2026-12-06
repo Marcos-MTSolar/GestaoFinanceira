@@ -1,3 +1,4 @@
+import type { FeriadoCalendario } from '../utils/folha/diasUteis';
 import type { ItemManualBalanco } from '../utils/balanco';
 
 export type TipoLancamento = 'receita' | 'despesa';
@@ -426,6 +427,8 @@ export interface ConfiguracoesEmpresa {
   encargos_fgts: number; // % Ex: 8.0
   encargos_inss: number; // % Ex: 20.0
   balanco_manual?: ItemManualBalanco[];
+  /** Feriados municipais, estaduais e pontos facultativos cadastrados para RH/contabilidade (Parte 27). */
+  feriados_extras?: FeriadoCalendario[];
 }
 
 export interface ResumoSaldoConta {
@@ -489,7 +492,9 @@ export interface OcorrenciaFuncionario {
   registrado_em: string;
 }
 
-export interface DescontoRecorrente { id: string; nome: string; tipo: 'percentual' | 'fixo'; valor: number; base: 'salario_base' | 'bruto'; ativo: boolean; }
+/** 'inss_clt' = tabela progressiva 2026 sobre o bruto; 'inss_prolabore' = 11% limitado ao teto (valor/base ignorados). */
+export type TipoDescontoRecorrente = 'percentual' | 'fixo' | 'inss_clt' | 'inss_prolabore';
+export interface DescontoRecorrente { id: string; nome: string; tipo: TipoDescontoRecorrente; valor: number; base: 'salario_base' | 'bruto'; ativo: boolean; }
 
 export interface Funcionario {
   id: string;
@@ -547,6 +552,10 @@ export interface Funcionario {
   ocorrencias?: OcorrenciaFuncionario[];
   pagamento_quinzenal?: { dia_1: number; dia_2: number; modo: 'percentual' | 'fixo'; valor_1: number; valor_2: number | null };
   descontos_recorrentes?: DescontoRecorrente[];
+  /** Benefícios por dia trabalhado (Parte 27): somados ao custo no lugar de VT/alimentação fixos. */
+  vt_valor_passagem?: number;
+  vt_passagens_por_dia?: number;
+  alimentacao_valor_dia?: number;
   criado_em: string;
 }
 
