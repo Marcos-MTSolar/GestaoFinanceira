@@ -55,6 +55,9 @@ const sant = (txt: string) => base({ descricao: `Pix – ${txt}`, observacoes: '
 igual(mot(sant('Pix Enviado TIAGO HENRIQUE PEREIRA D')).motivo, 'sem_descricao', 'Santander só com o nome cortado: sem descrição');
 igual(mot(sant('Pix Enviado MARCOS AURELIO SILVA DO N')).motivo, 'sem_descricao', 'Santander, outro sócio: sem descrição');
 
+igual(mot(base({ origem: 'manual', descricao: 'Título – Despesas de marcos', observacoes: undefined })).motivo, 'sem_descricao', 'rótulo "Título" do banco não é descrição');
+igual(mot(base({ origem: 'manual', descricao: 'DÉB.TIT.COMPE.EFETI - Apartamento de marcos', observacoes: undefined })).motivo, 'outro_motivo', 'boleto com descrição própria: outro motivo');
+
 // Lançamento manual
 igual(mot(base({ origem: 'manual', descricao: 'Retirada do Tiago', observacoes: undefined })).motivo, 'retirada', 'manual "Retirada do Tiago"');
 igual(mot(base({ origem: 'manual', descricao: 'Pagamento de material Tiago', observacoes: 'compra de cabos' })).motivo, 'outro_motivo', 'manual com outro motivo');

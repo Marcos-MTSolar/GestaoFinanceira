@@ -2099,7 +2099,7 @@ pm run build:** Sucesso absoluto (dist gerado em 1.83s).
 - **Como funciona:** `classificarMotivoRepasse` lê a mensagem do Pix (Sicoob) ou a descrição do lançamento, tirando o nome do sócio (inclusive cortado pelo banco) e palavras sem significado. (1) Descrição de pró-labore, lucros, adiantamento, retirada, despesa pessoal, reembolso ou salário: aparece em "Parecem retirada", com o tipo sugerido quando há palavra clara. (2) Sem descrição útil (só o nome, ou só "despesas"/"pagamento"; é o caso de todo o Santander, que não traz mensagem): aparece em "Pagamentos a sócios sem descrição: foi retirada?", com os botões "Foi retirada" e "Não é retirada". (3) Descrição com outro motivo: fica escondida num bloco recolhido, com opção "Foi retirada mesmo assim".
 - **Dado novo gravado:** campo opcional `retirada_descartada` no lançamento, gravado só quando o administrador clica em "Não é retirada". Não muda categoria nem valor. Sem mudança em firestore.rules.
 - **Arquivos:** `src/utils/retiradasSocios.ts`, `src/pages/Socios.tsx`, `src/services/storage.ts` (`descartarSugestaoRetirada`), `src/types/index.ts`.
-- **Testes:** `npm run test:41` (25); regressão 22a, 24c, 27 a 40 e isolamento passam.
+- **Testes:** `npm run test:41` (27); regressão 22a, 24c, 27 a 40 e isolamento passam.
 - **Limite:** a leitura é por palavras. Descrição fora da lista de retirada vira "outro motivo"; por isso o bloco recolhido permite reverter.
 
 PENDÊNCIAS CONHECIDAS (07/12/2026)

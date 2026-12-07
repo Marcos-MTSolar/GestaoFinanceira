@@ -254,6 +254,8 @@ const RE_RETIRADA = /\b(?:PRO ?LABORE|LUCROS?|ADIANT\w*|RETIRADAS?|DISTRIBUI\w*|
 const RUIDO = new Set([
   'PIX', 'ENVIADO', 'ENVIADA', 'RECEBIDO', 'RECEBIDA', 'TRANSFERENCIA', 'TRANSF', 'TED', 'DOC', 'PAGAMENTO', 'PAGAMENTOS', 'PAG', 'PGTO',
   'PARA', 'DE', 'DA', 'DO', 'DOS', 'DAS', 'E', 'A', 'O', 'EM', 'NO', 'NA', 'REFERENTE', 'REF', 'DESPESA', 'DESPESAS', 'VALOR', 'SOCIO', 'EMIT', 'OUTRA', 'IF',
+  // Rótulos do banco (Santander/Sicoob) que vêm na frente da descrição
+  'TITULO', 'TIT', 'COMPE', 'EFETI', 'DEB', 'DEBITO', 'CREDITO', 'CONV',
 ]);
 
 /** Texto digitado pelo usuário: mensagem do Pix (Sicoob) ou, na falta dela, a descrição do lançamento. */
