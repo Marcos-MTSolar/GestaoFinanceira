@@ -1969,7 +1969,29 @@ pm run build:** Sucesso absoluto (dist gerado em 1.83s).
 - **Arquivos:** `src/utils/folha/horasExtras.ts`, `scripts/test_parte_31.ts`, `src/components/CalendarioFeriados.tsx`, `src/pages/Funcionarios.tsx`, `package.json` (`test:31`).
 - **Testes:** `npm run test:31` (19 asserções).
 
-### PENDÊNCIAS CONHECIDAS (07/12/2026)
+### ## PARTE 32 – Horas trabalhadas e banco de horas (espelho de ponto)
+
+**Objetivo:** importar o espelho de ponto (PDF) de cada funcionário, calcular o saldo do banco de horas, conferir com o resumo impresso no relatório e deixar a decisão (compensar no banco ou pagar hora extra) com RH/contabilidade.
+
+**Regra:** as horas extras ficam primeiro no banco de horas. Só viram hora extra paga se o banco estiver positivo e se o RH/contabilidade decidir. Banco negativo: nada a pagar.
+
+**Arquivos:**
+- `src/utils/ponto/espelhoPonto.ts`: leitor do PDF (batidas, resumo, ajustes AJ-AAAA-NNNNNN); funcionário identificado pelo CPF.
+- `src/utils/ponto/bancoHoras.ts`: cálculo por dia e por mês (tolerância CLT de 5 min por batida e 10 min por dia; acima disso conta tudo; HE 50% dia útil/sábado, 100% domingo/feriado; alerta de intervalo menor que 1h), conferência contra o relatório, valor da hora (divisor 220 para 44h, 200 para 40h) e validação da decisão.
+- `src/components/BancoHorasPanel.tsx`: nova aba "Horas e Banco de Horas" em Funcionários (importação com prévia, tabela de saldos, detalhe diário, decisão).
+- `src/services/storage.ts`: `salvarPeriodoPonto`, `saldoInicialBancoHoras`, `decidirBancoHoras`, `desfazerDecisaoBancoHoras`.
+- `src/types/index.ts`: `DiaPonto`, `AjustePonto`, `DecisaoBancoHoras`, `PeriodoPonto`, `Funcionario.registros_ponto`.
+- `scripts/test_parte_32.ts` (`npm run test:32`, 61 verificações).
+
+**Dados:** o ponto fica dentro do documento do funcionário (`registros_ponto`); nenhuma coleção nova e **sem mudança em firestore.rules**. Hora extra paga vira lançamento da folha (`he-ponto-{funcionario}-{AAAA-MM}`, tipo hora_extra, provento, pendente). Reimportar o mesmo mês substitui o espelho e mantém a decisão. Não é possível mudar a decisão se a hora extra já foi paga.
+
+**Achados no espelho da Mariana (11/2026):** HE 50% do relatório (+4,87h) não bate com as batidas (+3,15h com tolerância); saldo do período do relatório +1,46h contra cerca de -0,27h pelas batidas; intervalo de almoço menor que 1h na maioria dos dias; cadastro com 44h semanais e espelho com 40h; cargo diferente entre cadastro e espelho; ajuste AJ-2026-000002 aprovado sem mudar o horário (08:17 para 08:17).
+
+**Perguntas para RH/contabilidade:** regra de tolerância adotada; tratamento do almoço reduzido; qual base vale (relatório ou recalculado); divisor 200 ou 220.
+
+**Testado:** lint, lint:hooks, build e testes 27 a 32. Leitor validado com o PDF real. **Não testado:** importação pelo navegador no app publicado e pagamento da hora extra na folha.
+
+PENDÊNCIAS CONHECIDAS (07/12/2026)
 - **Parte 26 – Simples Nacional:** tabelas dos Anexos I (4,00%/0; 7,30%/5.940; 9,50%/13.860; 10,70%/22.500; 14,30%/87.300; 19,00%/378.000) e III (6,00%/0; 11,20%/9.360; 13,50%/17.640; 16,00%/35.640; 21,00%/125.640; 33,00%/648.000) editáveis em Configurações; alíquota efetiva = (RBT12 x nominal - dedução) / RBT12; DAS = receita do mês x alíquota efetiva por anexo. Depende de: confirmação da opção pelo Simples e desde quando, histórico de RBT12 dos 12 meses anteriores, divisão comércio/serviço, regime de caixa ou competência, retenções de ISS/ICMS e Fator R.
 - **Folha:** conferir os 11 cadastros (INSS CLT automático, VT e alimentação por dia) com o app aberto; lançar o VT efetivamente pago; situação da Soraia (licença-maternidade a confirmar); periculosidade dos auxiliares fotovoltaicos a confirmar com a contabilidade; pró-labore efetivamente pago a Marcos e Tiago ainda sem lançamentos classificados.
 - **Banco de horas:** sem registro de horas trabalhadas; exigiria coleção nova (e alteração em firestore.rules).
