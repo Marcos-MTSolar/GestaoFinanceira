@@ -5,6 +5,7 @@ import { ConfiguracoesEmpresa, UsuarioAutorizado, PapelUsuario, RegistroAuditori
 import { Modal } from '../components/Modal';
 import { ModalMesclarCategorias } from '../components/ModalMesclarCategorias';
 import { CalendarioFeriados } from '../components/CalendarioFeriados';
+import { DadosCadastraisEmpresa } from '../components/DadosCadastraisEmpresa';
 import { MaquinetasConfig } from '../components/MaquinetasConfig';
 import { exportarTabelaGenericaCSV } from '../utils/csvExporter';
 import {
@@ -107,6 +108,21 @@ export const Configuracoes: React.FC = () => {
       unsubDemo();
     };
   }, []);
+
+  // Parte 34: grava uma única vez os dados dos documentos da empresa (só administrador, só se ainda não existem)
+  useEffect(() => {
+    if (!isAdmin) return;
+    const tentar = () => {
+      dbService.garantirDadosCadastraisPadrao();
+    };
+    tentar();
+    const u1 = subscribe('carregando', tentar);
+    const u2 = subscribe('configuracoes', tentar);
+    return () => {
+      u1();
+      u2();
+    };
+  }, [isAdmin]);
 
   const handleSalvarConfig = (e: React.FormEvent) => {
     e.preventDefault();
@@ -936,6 +952,19 @@ export const Configuracoes: React.FC = () => {
           </div>
         </div>
       </form>
+
+      {/* Parte 34: dados do Cartão CNPJ, contrato social e inscrição estadual */}
+      <DadosCadastraisEmpresa
+        empresa={config}
+        dados={dbService.getDadosCadastrais()}
+        gravado={dbService.dadosCadastraisGravados()}
+        somenteLeitura={!isAdmin}
+        onSalvar={(dados) => {
+          const ok = dbService.saveDadosCadastrais(dados);
+          if (ok) dbService.registrarAlteracao('sistema', 'edicao', 'Dados cadastrais da empresa atualizados', `Sócios: ${dados.socios.length}, CNAEs: ${dados.cnaes_secundarios.length + 1}`);
+          return ok;
+        }}
+      />
 
       {/* Parte 30: maquinetas e o banco de cada uma */}
       <MaquinetasConfig

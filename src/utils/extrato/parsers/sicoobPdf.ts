@@ -705,7 +705,7 @@ export function parsearSicoobPdf(itens: ItemPdf[], opcoes?: OpcoesParserSicoob):
     }
 
     // Determinar se contraparte é a própria empresa
-    const cnpjEmpresaAlvo = opcoes?.cnpjEmpresa || cnpjTitular || '34.892.105/0001-44';
+    const cnpjEmpresaAlvo = opcoes?.cnpjEmpresa || cnpjTitular || '51.713.487/0001-90';
     const digitosEmpresaAlvo = cnpjEmpresaAlvo.replace(/\D/g, '');
     if (contraparteDocumento) {
       const digitosContraparte = contraparteDocumento.replace(/\D/g, '');

@@ -334,7 +334,7 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
       cpf_cnpj: '',
       telefone: novoContatoTelefone.trim(),
       email: '',
-      cidade: 'Cuiabá - MT',
+      cidade: dbService.getConfiguracoes().cidade_uf,
     });
     setContatoId(novo.id);
     setNovoContatoNome('');

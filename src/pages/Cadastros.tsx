@@ -149,7 +149,7 @@ export const Cadastros: React.FC = () => {
     setConCpfCnpj('');
     setConTelefone('');
     setConEmail('');
-    setConCidade('Cuiabá - MT');
+    setConCidade(dbService.getConfiguracoes().cidade_uf);
     setModalContatoAberto(true);
   };
 
@@ -813,7 +813,7 @@ export const Cadastros: React.FC = () => {
                 type="text"
                 value={conTelefone}
                 onChange={(e) => setConTelefone(e.target.value)}
-                placeholder="(65) 99999-9999"
+                placeholder="(81) 99999-9999"
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#003064] focus:outline-hidden"
               />
             </div>
@@ -840,7 +840,7 @@ export const Cadastros: React.FC = () => {
               type="text"
               value={conCidade}
               onChange={(e) => setConCidade(e.target.value)}
-              placeholder="Ex: Cuiabá - MT"
+              placeholder="Ex: Recife - PE"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#003064] focus:outline-hidden"
             />
           </div>

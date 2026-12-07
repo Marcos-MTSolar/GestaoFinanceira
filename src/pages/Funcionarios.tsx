@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { dbService, subscribe } from '../services/storage';
+import { cabecalhoEmpresa } from '../utils/dadosEmpresa';
 import { useAuth } from '../context/AuthContext';
 import { usePrivacy } from '../context/PrivacyContext';
 import { formatarMoeda, formatarDataBR, formatarCpfCnpj, formatarTelefone, obterHojeISO } from '../utils/formatters';
@@ -2551,7 +2552,7 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
                   type="text"
                   value={telefone}
                   onChange={(e) => setTelefone(e.target.value)}
-                  placeholder="(65) 99999-0000"
+                  placeholder="(81) 99999-0000"
                   className="w-full px-3 py-2 border border-slate-300 rounded-xl"
                   required
                 />
@@ -2563,7 +2564,7 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="carlos@mtsolar.com.br"
+                  placeholder="nome@exemplo.com.br"
                   className="w-full px-3 py-2 border border-slate-300 rounded-xl"
                 />
               </div>
@@ -2596,7 +2597,7 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
                   type="text"
                   value={emergenciaTelefone}
                   onChange={(e) => setEmergenciaTelefone(e.target.value)}
-                  placeholder="(65) 98888-0000"
+                  placeholder="(81) 98888-0000"
                   className="w-full px-3 py-2 border border-slate-300 rounded-xl"
                 />
               </div>
@@ -3949,9 +3950,9 @@ export const FolhaGeralImpressao: React.FC<FolhaGeralProps> = ({
         <Logo size="md" withWhiteBadge={false} />
         <div className="text-right text-[9pt] text-slate-600 leading-tight">
           <strong className="block text-slate-900 font-bold text-[10pt]">
-            MT SOLAR SOLUÇÕES EM ENERGIA RENOVÁVEL LTDA
+            {cabecalhoEmpresa(dbService.getConfiguracoes()).razaoSocial}
           </strong>
-          <span>CNPJ: 34.892.105/0001-44 • Cuiabá - MT</span>
+          <span>{cabecalhoEmpresa(dbService.getConfiguracoes()).linhaCnpjCidade}</span>
           <span className="block font-bold text-[#003064] text-[10.5pt] mt-0.5">
             FOLHA DE PAGAMENTO – COMPETÊNCIA {competencia}{sufixoPeriodo}
           </span>
@@ -4271,9 +4272,9 @@ export const ReciboIndividual: React.FC<ReciboIndividualProps> = ({
           <Logo size="md" withWhiteBadge={false} />
           <div className="text-right text-[9pt] text-slate-600 leading-tight">
             <strong className="block text-slate-900 font-bold text-[10pt]">
-              MT SOLAR SOLUÇÕES EM ENERGIA RENOVÁVEL LTDA
+              {cabecalhoEmpresa(dbService.getConfiguracoes()).razaoSocial}
             </strong>
-            <span>CNPJ: 34.892.105/0001-44 • Cuiabá - MT</span>
+            <span>{cabecalhoEmpresa(dbService.getConfiguracoes()).linhaCnpjCidade}</span>
             <span className="block font-bold text-[#003064] text-[10.5pt] mt-0.5">
               {isProlabore
                 ? `RECIBO DE PRÓ-LABORE — COMPETÊNCIA ${competencia} (${tituloPeriodo})`
@@ -4436,8 +4437,8 @@ export const ReciboIndividual: React.FC<ReciboIndividualProps> = ({
           </div>
           <div>
             <div className="border-b border-slate-400 mb-2 w-4/5 mx-auto" />
-            <p className="font-bold text-slate-900">MT SOLAR SOLUÇÕES EM ENERGIA RENOVÁVEL LTDA</p>
-            <p className="text-slate-500 text-[8.5pt]">Empregador • CNPJ: 34.892.105/0001-44</p>
+            <p className="font-bold text-slate-900">{cabecalhoEmpresa(dbService.getConfiguracoes()).razaoSocial}</p>
+            <p className="text-slate-500 text-[8.5pt]">Empregador • CNPJ: {cabecalhoEmpresa(dbService.getConfiguracoes()).cnpj}</p>
           </div>
         </div>
 

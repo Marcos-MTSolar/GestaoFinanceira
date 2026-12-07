@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Logo } from '../components/Logo';
+import { dbService } from '../services/storage';
 import { 
   Lock, 
   AlertCircle, 
@@ -134,7 +135,7 @@ export const Login: React.FC = () => {
           MT Solar – Energia renovável © {new Date().getFullYear()}
         </p>
         <p className="text-[11px] text-slate-400 mt-0.5">
-          Cuiabá / MT • Todos os direitos reservados
+          {dbService.getConfiguracoes().cidade_uf} • Todos os direitos reservados
         </p>
       </footer>
 

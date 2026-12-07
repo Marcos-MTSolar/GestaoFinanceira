@@ -135,15 +135,15 @@ export interface LinhaFolhaFixa {
   grupo: GrupoFolhaFixa;
   remuneracaoBruta: number;
   beneficios: number;
-  /** INSS patronal pago à parte (zero no Simples, exceto Anexo IV). É dinheiro que sai todo mês. */
+  /** INSS patronal pago à parte (zero no Simples, exceto Anexo IV). É dinheiro que sai todo mês e entra no fixo. */
   inssPatronal: number;
-  /** O que a empresa realmente paga por mês: remuneração + benefícios + INSS patronal. Entra no custo fixo. */
+  /** O que a empresa realmente paga por mês: remuneração + benefícios + INSS patronal + FGTS. Entra no custo fixo. */
   pagoMensal: number;
-  /** FGTS do mês (obrigação mensal, guia própria). Fica fora do custo fixo. */
+  /** FGTS do mês (guia própria, recolhida todo mês). Já está dentro de pagoMensal. */
   fgts: number;
   /** Reserva de 13º e férias (provisão que se guarda quando o caixa permitir). Fica fora do custo fixo. */
   reserva: number;
-  /** Custo completo: pago + FGTS + reserva (o mesmo "custo c/ encargos" da tela Funcionários). */
+  /** Custo completo: pago + reserva (o mesmo "custo c/ encargos" da tela Funcionários). */
   custoComEncargos: number;
 }
 
@@ -178,7 +178,7 @@ export function montarLinhasFolhaFixa(funcionarios: Funcionario[], calcular: Cal
         remuneracaoBruta: r2(c.remuneracaoBruta),
         beneficios: r2(c.totalBeneficios),
         inssPatronal,
-        pagoMensal: r2(c.remuneracaoBruta + c.totalBeneficios + inssPatronal),
+        pagoMensal: r2(c.remuneracaoBruta + c.totalBeneficios + inssPatronal + fgts),
         fgts,
         reserva: r2(reserva),
         custoComEncargos: r2(c.custoTotalMensal),
@@ -191,15 +191,16 @@ export function montarLinhasFolhaFixa(funcionarios: Funcionario[], calcular: Cal
 }
 
 export interface ResumoCustosFixos {
-  /** Folha paga por mês, por grupo (remuneração + benefícios + INSS patronal). */
+  /** Folha paga por mês, por grupo (remuneração + benefícios + INSS patronal + FGTS). */
   folhaClt: number;
   folhaOutrosContratos: number;
   prolabore: number;
   totalFolha: number;
-  /** FGTS e reserva de 13º/férias: ficam fora do custo fixo. */
+  /** FGTS do mês (informativo: já está dentro da folha paga). */
   totalFgts: number;
+  /** Reserva de 13º e férias: fica fora do custo fixo até o caixa permitir guardar. */
   totalReserva: number;
-  /** Custo completo da folha (pago + FGTS + reserva). */
+  /** Custo completo da folha (paga + reserva). */
   totalFolhaComEncargos: number;
   totalManuais: number;
   /** Folha paga + custos manuais, com pró-labore. */
@@ -236,7 +237,7 @@ export function resumirCustosFixos(manuais: CustoFixo[], folha: LinhaFolhaFixa[]
     totalFolha,
     totalFgts,
     totalReserva,
-    totalFolhaComEncargos: r2(totalFolha + totalFgts + totalReserva),
+    totalFolhaComEncargos: r2(totalFolha + totalReserva),
     totalManuais,
     totalGeral: r2(totalFolha + totalManuais),
     totalSemProlabore: r2(totalFolha - prolabore + totalManuais),

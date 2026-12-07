@@ -71,7 +71,7 @@ igual(lerValorMonetario('1.400'), 1400, '"1.400" é mil e quatrocentos');
 igual(lerValorMonetario(''), 0, 'vazio = 0');
 igual(lerValorMonetario('abc'), 0, 'texto inválido = 0');
 
-// --- Folha automática: o fixo é só o que se paga; FGTS e reserva ficam de fora ---
+// --- Folha automática: o fixo é o que se paga (remuneração, benefícios, FGTS e INSS); só a reserva de 13º/férias fica de fora ---
 function func(id: string, nome: string, tipo: Funcionario['tipo_contrato'], status: Funcionario['status'] = 'ativo'): Funcionario {
   return { id, nome, cargo: 'Cargo ' + nome, tipo_contrato: tipo, status } as unknown as Funcionario;
 }
@@ -94,8 +94,8 @@ const lista = [
 const linhas = montarLinhasFolhaFixa(lista, (f) => custos[f.id]);
 igual(linhas.length, 4, 'desligado fica de fora');
 igual(linhas.map((l) => l.nome).join(','), 'Ana,Bia,Paulo,Marcos', 'ordem: CLT, outros contratos, pró-labore');
-igual(linhas[0].pagoMensal, 2440, 'Ana: pago = remuneração 2.000 + benefícios 440');
-igual(linhas[0].fgts, 160, 'Ana: FGTS fica separado');
+igual(linhas[0].pagoMensal, 2600, 'Ana: pago = remuneração 2.000 + benefícios 440 + FGTS 160');
+igual(linhas[0].fgts, 160, 'Ana: FGTS aparece em coluna própria e já está no pago');
 igual(linhas[0].reserva, 388.8, 'Ana: reserva = férias 222,20 + 13º 166,60');
 igual(linhas[0].custoComEncargos, 2988.8, 'Ana: custo completo continua igual ao da tela Funcionários');
 igual(linhas[0].grupo, 'clt', 'grupo CLT');
@@ -106,8 +106,8 @@ igual(montarLinhasFolhaFixa([func('ana', 'Ana', 'CLT', 'afastado')], (f) => cust
 igual(montarLinhasFolhaFixa([func('ana', 'Ana', 'CLT', 'ferias')], (f) => custos[f.id]).length, 1, 'em férias ainda gera custo');
 const a4 = montarLinhasFolhaFixa([func('anexo4', 'Anexo 4', 'CLT')], (f) => custos[f.id])[0];
 igual(a4.inssPatronal, 200, 'INSS patronal (Anexo IV) aparece');
-igual(a4.pagoMensal, 1200, 'INSS patronal entra no que se paga todo mês (1.000 + 200)');
-igual(a4.fgts, 80, 'FGTS do Anexo IV fica fora do fixo');
+igual(a4.pagoMensal, 1280, 'INSS patronal e FGTS entram no que se paga todo mês (1.000 + 200 + 80)');
+igual(a4.fgts, 80, 'FGTS do Anexo IV');
 
 // --- Resumo ---
 const manuais: CustoFixo[] = [
@@ -117,18 +117,18 @@ const manuais: CustoFixo[] = [
   { ...base, id: 'd', descricao: 'Desativado', categoria: 'Seguro', valor: 700, ativo: false },
 ];
 const r = resumirCustosFixos(manuais, linhas);
-igual(r.folhaClt, 4361.5, 'folha CLT paga = 2.440 + 1.921,50');
+igual(r.folhaClt, 4651.18, 'folha CLT paga = 2.600 + 2.051,18');
 igual(r.folhaOutrosContratos, 1000, 'outros contratos');
 igual(r.prolabore, 3742, 'pró-labore');
-igual(r.totalFolha, 9103.5, 'total da folha paga');
-igual(r.totalFgts, 289.68, 'FGTS total (fora do fixo)');
+igual(r.totalFolha, 9393.18, 'total da folha paga (com FGTS)');
+igual(r.totalFgts, 289.68, 'FGTS total (informativo, já está na folha paga)');
 igual(r.totalReserva, 703.93, 'reserva total de 13º e férias (fora do fixo)');
-igual(r.totalFolhaComEncargos, 10097.11, 'custo completo = pago + FGTS + reserva');
+igual(r.totalFolhaComEncargos, 10097.11, 'custo completo = pago (com FGTS) + reserva');
 igual(r.totalFolhaComEncargos, linhas.reduce((a, l) => Math.round((a + l.custoComEncargos) * 100) / 100, 0), 'custo completo bate com a soma da tela Funcionários');
 igual(r.totalManuais, 3400, 'manuais ativos (desativado fora da soma)');
 igual(r.quantidadeManuaisAtivos, 3, '3 itens ativos');
-igual(r.totalGeral, 12503.5, 'total fixo = folha paga + manuais (sem FGTS e reserva)');
-igual(r.totalSemProlabore, 8761.5, 'sem pró-labore = total fixo - 3.742');
+igual(r.totalGeral, 12793.18, 'total fixo = folha paga (com FGTS) + manuais, sem a reserva');
+igual(r.totalSemProlabore, 9051.18, 'sem pró-labore = total fixo - 3.742');
 igual(r.porCategoria[0].categoria, 'Aluguel', 'categoria maior primeiro');
 igual(r.porCategoria[0].total, 2200, 'aluguéis somam 2.200');
 igual(r.porCategoria.some((p) => p.categoria === 'Seguro'), false, 'categoria só com item desativado não aparece');

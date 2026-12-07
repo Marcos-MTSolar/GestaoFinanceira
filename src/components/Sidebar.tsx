@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Logo } from './Logo';
+import { dbService, subscribe } from '../services/storage';
+import { cabecalhoEmpresa } from '../utils/dadosEmpresa';
 import {
   LayoutDashboard,
   Landmark,
@@ -49,6 +51,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpenMobile,
   onCloseMobile,
 }) => {
+  const [empresa, setEmpresa] = useState(() => cabecalhoEmpresa(dbService.getConfiguracoes()));
+  useEffect(() => {
+    const atualizar = () => setEmpresa(cabecalhoEmpresa(dbService.getConfiguracoes()));
+    atualizar();
+    return subscribe('configuracoes', atualizar);
+  }, []);
+
   const itensMenu: ItemMenu[] = [
     { id: 'painel', label: 'Painel', icone: LayoutDashboard },
     { id: 'contas', label: 'Contas Bancárias', icone: Landmark },
@@ -95,7 +104,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             Gestão Financeira Solar
           </p>
           <p className="text-[10px] text-slate-600 leading-tight">
-            MT Solar Cuiabá & MT
+            {empresa.nomeFantasia || 'MT Solar'}{empresa.cidadeUf ? ` • ${empresa.cidadeUf}` : ''}
           </p>
         </div>
       </div>
@@ -141,10 +150,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="p-3 border-t border-slate-100 bg-[#F5F7FA]">
         <div className="text-center">
           <p className="text-[11px] font-semibold text-[#003064]">
-            MT Solar Soluções Fotovoltaicas
+            {empresa.nomeFantasia || 'MT Solar'}
           </p>
           <p className="text-[10px] text-slate-500">
-            v1.0.0 • CNPJ 34.892.105/0001-44
+            v1.0.0 • CNPJ {empresa.cnpj}
           </p>
         </div>
       </div>

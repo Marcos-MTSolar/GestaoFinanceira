@@ -466,6 +466,41 @@ export interface ConfiguracoesEmpresa {
   maquinetas?: Maquineta[];
   /** Custos fixos mensais cadastrados à mão (aluguéis, internet, contabilidade etc.) (Parte 33). */
   custos_fixos?: CustoFixo[];
+  /** Dados do Cartão CNPJ, contrato social e inscrição estadual (Parte 34). */
+  dados_cadastrais?: DadosCadastraisEmpresa;
+}
+
+export interface CnaeEmpresa {
+  /** Código com 7 dígitos, mostrado como 47.42-3-00. */
+  codigo: string;
+  descricao: string;
+}
+
+export interface SocioEmpresa {
+  nome: string;
+  /** Participação no capital, em %. */
+  participacao_percentual: number;
+  administrador: boolean;
+}
+
+export type RegimeTributario = 'simples_nacional' | 'lucro_presumido' | 'lucro_real' | 'nao_informado';
+
+/** Dados cadastrais da empresa vindos do Cartão CNPJ, do contrato social e da inscrição estadual (Parte 34). */
+export interface DadosCadastraisEmpresa {
+  natureza_juridica: string;
+  /** Porte: ME, EPP ou demais. */
+  porte: string;
+  /** Data de abertura (AAAA-MM-DD). */
+  data_abertura: string;
+  situacao_cadastral?: string;
+  capital_social: number;
+  regime_tributario: RegimeTributario;
+  inscricao_municipal?: string;
+  cnae_principal: CnaeEmpresa;
+  cnaes_secundarios: CnaeEmpresa[];
+  socios: SocioEmpresa[];
+  observacoes?: string;
+  atualizado_em?: string;
 }
 
 /** Custo que a empresa paga todo mês, cadastrado manualmente (Parte 33). A folha entra automática, fora desta lista. */

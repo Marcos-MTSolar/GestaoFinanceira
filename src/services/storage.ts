@@ -50,6 +50,7 @@ import {
   UsuarioAutorizado,
   ConfiguracoesEmpresa,
   CustoFixo,
+  DadosCadastraisEmpresa,
   ResumoSaldoConta,
   Funcionario,
   PeriodoPonto,
@@ -124,6 +125,7 @@ import {
 import { verificarAgendamentos } from '../utils/extrato/verificarAgendamentos';
 import { obterHojeISO } from '../utils/formatters';
 import { custosFixosPadrao } from '../utils/custosFixos';
+import { dadosCadastraisPadrao } from '../utils/dadosEmpresa';
 
 // Nomes das coleções do Firestore
 const FIRESTORE_COLLECTIONS = {
@@ -237,15 +239,15 @@ const CATEGORIAS_PADRAO: Categoria[] = [
 ];
 
 const CONFIGURACAO_PADRAO: ConfiguracoesEmpresa = {
-  razao_social: 'MT Solar Soluções em Energia Renovável Ltda',
-  nome_fantasia: 'MT Solar - Soluções Fotovoltaicas',
-  cnpj: '34.892.105/0001-44',
-  inscricao_estadual: '13.540.890-1',
-  telefone: '(65) 3624-9000',
-  email: 'contato@mtsolar.com.br',
-  endereco: 'Av. Historiador Rubens de Mendonça, 1850, Bosque da Saúde',
-  cidade_uf: 'Cuiabá - MT',
-  chave_pix: '34892105000144',
+  razao_social: 'MT SOLUCOES EM ENERGIA, ENGENHARIA E CONSULTORIAS LTDA',
+  nome_fantasia: 'MT SOLAR ENERGIA RENOVAVEL',
+  cnpj: '51.713.487/0001-90',
+  inscricao_estadual: '1122184-40',
+  telefone: '81984433272',
+  email: 'mtsolar.energia@gmail.com',
+  endereco: 'R ROSSINI ROOSEVELT DE ALBUQUERQUE, 10, sala 103, piedade.',
+  cidade_uf: 'JABOATÃO DOS GUARARAPES - PE',
+  chave_pix: '51713487000190',
   aliquota_imposto_padrao: 6.5,
   encargos_fgts: 8.0,
   encargos_inss: 20.0,
@@ -1356,6 +1358,34 @@ export const dbService = {
     if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
     if (!cacheConfiguracoes || Array.isArray(cacheConfiguracoes.custos_fixos)) return false;
     return this.saveCustosFixos(custosFixosPadrao(this.getContasBancarias()));
+  },
+
+  // Dados cadastrais da empresa (Parte 34): Cartão CNPJ, contrato social e inscrição estadual. Ficam em configuracoes/empresa.
+  /** Dados gravados ou, se nunca foram gravados, os que vieram dos documentos da empresa. */
+  getDadosCadastrais(): DadosCadastraisEmpresa {
+    return cacheConfiguracoes?.dados_cadastrais ?? dadosCadastraisPadrao();
+  },
+
+  /** Verdadeiro quando os dados cadastrais já foram gravados no Firestore. */
+  dadosCadastraisGravados(): boolean {
+    return !!cacheConfiguracoes?.dados_cadastrais;
+  },
+
+  /** Grava os dados cadastrais. Só roda depois do carregamento e para administrador. */
+  saveDadosCadastrais(dados: DadosCadastraisEmpresa): boolean {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
+    this.saveConfiguracoes({ ...this.getConfiguracoes(), dados_cadastrais: { ...dados, atualizado_em: new Date().toISOString() } });
+    return true;
+  },
+
+  /**
+   * Grava os dados dos documentos uma única vez, quando o documento de configurações existe e ainda não tem o campo.
+   * Não altera nada se já foram gravados, nem quando o documento ainda não existe.
+   */
+  garantirDadosCadastraisPadrao(): boolean {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
+    if (!cacheConfiguracoes || cacheConfiguracoes.dados_cadastrais) return false;
+    return this.saveDadosCadastrais(dadosCadastraisPadrao());
   },
 
   // Funcionários
