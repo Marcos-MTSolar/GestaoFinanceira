@@ -71,15 +71,17 @@ igual(lerValorMonetario('1.400'), 1400, '"1.400" é mil e quatrocentos');
 igual(lerValorMonetario(''), 0, 'vazio = 0');
 igual(lerValorMonetario('abc'), 0, 'texto inválido = 0');
 
-// --- Folha automática ---
+// --- Folha automática: o fixo é só o que se paga; FGTS e reserva ficam de fora ---
 function func(id: string, nome: string, tipo: Funcionario['tipo_contrato'], status: Funcionario['status'] = 'ativo'): Funcionario {
   return { id, nome, cargo: 'Cargo ' + nome, tipo_contrato: tipo, status } as unknown as Funcionario;
 }
-const custos: Record<string, { remuneracaoBruta: number; totalBeneficios: number; totalEncargosProvisoes: number; custoTotalMensal: number }> = {
-  ana: { remuneracaoBruta: 2000, totalBeneficios: 440, totalEncargosProvisoes: 600, custoTotalMensal: 3040 },
-  bia: { remuneracaoBruta: 1621, totalBeneficios: 300.5, totalEncargosProvisoes: 480.25, custoTotalMensal: 2401.75 },
+type Calc = ReturnType<Parameters<typeof montarLinhasFolhaFixa>[1]>;
+const custos: Record<string, Calc> = {
+  ana: { remuneracaoBruta: 2000, totalBeneficios: 440, fgts: 160, provisaoFerias: 222.2, provisao13: 166.6, totalEncargosProvisoes: 548.8, custoTotalMensal: 2988.8 },
+  bia: { remuneracaoBruta: 1621, totalBeneficios: 300.5, fgts: 129.68, provisaoFerias: 180.1, provisao13: 135.03, totalEncargosProvisoes: 444.81, custoTotalMensal: 2366.31 },
   socio: { remuneracaoBruta: 3242, totalBeneficios: 500, totalEncargosProvisoes: 0, custoTotalMensal: 3742 },
   pj: { remuneracaoBruta: 1000, totalBeneficios: 0, totalEncargosProvisoes: 0, custoTotalMensal: 1000 },
+  anexo4: { remuneracaoBruta: 1000, totalBeneficios: 0, inssPatronal: 200, fgts: 80, provisaoFerias: 111.1, provisao13: 83.3, totalEncargosProvisoes: 474.4, custoTotalMensal: 1474.4 },
   fora: { remuneracaoBruta: 9999, totalBeneficios: 0, totalEncargosProvisoes: 0, custoTotalMensal: 9999 },
 };
 const lista = [
@@ -92,11 +94,20 @@ const lista = [
 const linhas = montarLinhasFolhaFixa(lista, (f) => custos[f.id]);
 igual(linhas.length, 4, 'desligado fica de fora');
 igual(linhas.map((l) => l.nome).join(','), 'Ana,Bia,Paulo,Marcos', 'ordem: CLT, outros contratos, pró-labore');
-igual(linhas[0].custoMensal, 3040, 'custo mensal da Ana');
+igual(linhas[0].pagoMensal, 2440, 'Ana: pago = remuneração 2.000 + benefícios 440');
+igual(linhas[0].fgts, 160, 'Ana: FGTS fica separado');
+igual(linhas[0].reserva, 388.8, 'Ana: reserva = férias 222,20 + 13º 166,60');
+igual(linhas[0].custoComEncargos, 2988.8, 'Ana: custo completo continua igual ao da tela Funcionários');
 igual(linhas[0].grupo, 'clt', 'grupo CLT');
 igual(linhas[3].grupo, 'prolabore', 'grupo pró-labore');
+igual(linhas[3].pagoMensal, 3742, 'sócio: pago = pró-labore + alimentação');
+igual(linhas[3].reserva, 0, 'sócio não tem reserva de 13º');
 igual(montarLinhasFolhaFixa([func('ana', 'Ana', 'CLT', 'afastado')], (f) => custos[f.id]).length, 1, 'afastado ainda gera custo');
 igual(montarLinhasFolhaFixa([func('ana', 'Ana', 'CLT', 'ferias')], (f) => custos[f.id]).length, 1, 'em férias ainda gera custo');
+const a4 = montarLinhasFolhaFixa([func('anexo4', 'Anexo 4', 'CLT')], (f) => custos[f.id])[0];
+igual(a4.inssPatronal, 200, 'INSS patronal (Anexo IV) aparece');
+igual(a4.pagoMensal, 1200, 'INSS patronal entra no que se paga todo mês (1.000 + 200)');
+igual(a4.fgts, 80, 'FGTS do Anexo IV fica fora do fixo');
 
 // --- Resumo ---
 const manuais: CustoFixo[] = [
@@ -106,14 +117,18 @@ const manuais: CustoFixo[] = [
   { ...base, id: 'd', descricao: 'Desativado', categoria: 'Seguro', valor: 700, ativo: false },
 ];
 const r = resumirCustosFixos(manuais, linhas);
-igual(r.folhaClt, 5441.75, 'folha CLT = 3.040 + 2.401,75');
+igual(r.folhaClt, 4361.5, 'folha CLT paga = 2.440 + 1.921,50');
 igual(r.folhaOutrosContratos, 1000, 'outros contratos');
 igual(r.prolabore, 3742, 'pró-labore');
-igual(r.totalFolha, 10183.75, 'total da folha');
+igual(r.totalFolha, 9103.5, 'total da folha paga');
+igual(r.totalFgts, 289.68, 'FGTS total (fora do fixo)');
+igual(r.totalReserva, 703.93, 'reserva total de 13º e férias (fora do fixo)');
+igual(r.totalFolhaComEncargos, 10097.11, 'custo completo = pago + FGTS + reserva');
+igual(r.totalFolhaComEncargos, linhas.reduce((a, l) => Math.round((a + l.custoComEncargos) * 100) / 100, 0), 'custo completo bate com a soma da tela Funcionários');
 igual(r.totalManuais, 3400, 'manuais ativos (desativado fora da soma)');
 igual(r.quantidadeManuaisAtivos, 3, '3 itens ativos');
-igual(r.totalGeral, 13583.75, 'total geral = folha + manuais');
-igual(r.totalSemProlabore, 9841.75, 'sem pró-labore = total geral - 3.742');
+igual(r.totalGeral, 12503.5, 'total fixo = folha paga + manuais (sem FGTS e reserva)');
+igual(r.totalSemProlabore, 8761.5, 'sem pró-labore = total fixo - 3.742');
 igual(r.porCategoria[0].categoria, 'Aluguel', 'categoria maior primeiro');
 igual(r.porCategoria[0].total, 2200, 'aluguéis somam 2.200');
 igual(r.porCategoria.some((p) => p.categoria === 'Seguro'), false, 'categoria só com item desativado não aparece');

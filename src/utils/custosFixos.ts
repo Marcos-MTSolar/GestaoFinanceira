@@ -135,14 +135,27 @@ export interface LinhaFolhaFixa {
   grupo: GrupoFolhaFixa;
   remuneracaoBruta: number;
   beneficios: number;
-  encargosProvisoes: number;
-  custoMensal: number;
+  /** INSS patronal pago à parte (zero no Simples, exceto Anexo IV). É dinheiro que sai todo mês. */
+  inssPatronal: number;
+  /** O que a empresa realmente paga por mês: remuneração + benefícios + INSS patronal. Entra no custo fixo. */
+  pagoMensal: number;
+  /** FGTS do mês (obrigação mensal, guia própria). Fica fora do custo fixo. */
+  fgts: number;
+  /** Reserva de 13º e férias (provisão que se guarda quando o caixa permitir). Fica fora do custo fixo. */
+  reserva: number;
+  /** Custo completo: pago + FGTS + reserva (o mesmo "custo c/ encargos" da tela Funcionários). */
+  custoComEncargos: number;
 }
 
 /** Cálculo de custo de um funcionário (o mesmo que a tela Funcionários usa). */
 export type CalculoCustoFuncionario = (f: Funcionario) => {
   remuneracaoBruta: number;
   totalBeneficios: number;
+  inssPatronal?: number;
+  fgts?: number;
+  provisaoFerias?: number;
+  provisao13?: number;
+  outrosEncargos?: number;
   totalEncargosProvisoes: number;
   custoTotalMensal: number;
 };
@@ -154,6 +167,9 @@ export function montarLinhasFolhaFixa(funcionarios: Funcionario[], calcular: Cal
     .map((f) => {
       const c = calcular(f);
       const grupo: GrupoFolhaFixa = f.tipo_contrato === 'CLT' ? 'clt' : f.tipo_contrato === 'prolabore' ? 'prolabore' : 'outros_contratos';
+      const inssPatronal = r2(c.inssPatronal ?? 0);
+      const fgts = r2(c.fgts ?? 0);
+      const reserva = r2(c.provisaoFerias ?? 0) + r2(c.provisao13 ?? 0) + r2(c.outrosEncargos ?? 0);
       return {
         funcionario_id: f.id,
         nome: f.nome,
@@ -161,8 +177,11 @@ export function montarLinhasFolhaFixa(funcionarios: Funcionario[], calcular: Cal
         grupo,
         remuneracaoBruta: r2(c.remuneracaoBruta),
         beneficios: r2(c.totalBeneficios),
-        encargosProvisoes: r2(c.totalEncargosProvisoes),
-        custoMensal: r2(c.custoTotalMensal),
+        inssPatronal,
+        pagoMensal: r2(c.remuneracaoBruta + c.totalBeneficios + inssPatronal),
+        fgts,
+        reserva: r2(reserva),
+        custoComEncargos: r2(c.custoTotalMensal),
       };
     })
     .sort((a, b) => {
@@ -172,26 +191,34 @@ export function montarLinhasFolhaFixa(funcionarios: Funcionario[], calcular: Cal
 }
 
 export interface ResumoCustosFixos {
+  /** Folha paga por mês, por grupo (remuneração + benefícios + INSS patronal). */
   folhaClt: number;
   folhaOutrosContratos: number;
   prolabore: number;
   totalFolha: number;
+  /** FGTS e reserva de 13º/férias: ficam fora do custo fixo. */
+  totalFgts: number;
+  totalReserva: number;
+  /** Custo completo da folha (pago + FGTS + reserva). */
+  totalFolhaComEncargos: number;
   totalManuais: number;
-  /** Folha + manuais, com pró-labore. */
+  /** Folha paga + custos manuais, com pró-labore. */
   totalGeral: number;
-  /** Folha + manuais, sem pró-labore dos sócios (útil enquanto não é pago). */
+  /** Folha paga + custos manuais, sem pró-labore dos sócios (útil enquanto não é pago). */
   totalSemProlabore: number;
   quantidadeManuaisAtivos: number;
   porCategoria: { categoria: string; total: number }[];
 }
 
-/** Soma a folha automática e os custos manuais ativos. Custos inativos não entram. */
+/** Soma a folha automática (só o que é pago) e os custos manuais ativos. Custos inativos não entram. */
 export function resumirCustosFixos(manuais: CustoFixo[], folha: LinhaFolhaFixa[]): ResumoCustosFixos {
-  const soma = (g: GrupoFolhaFixa) => r2(folha.filter((l) => l.grupo === g).reduce((a, l) => a + l.custoMensal, 0));
+  const soma = (g: GrupoFolhaFixa) => r2(folha.filter((l) => l.grupo === g).reduce((a, l) => a + l.pagoMensal, 0));
   const folhaClt = soma('clt');
   const folhaOutrosContratos = soma('outros_contratos');
   const prolabore = soma('prolabore');
   const totalFolha = r2(folhaClt + folhaOutrosContratos + prolabore);
+  const totalFgts = r2(folha.reduce((a, l) => a + l.fgts, 0));
+  const totalReserva = r2(folha.reduce((a, l) => a + l.reserva, 0));
 
   const ativos = manuais.filter((m) => m.ativo);
   const totalManuais = r2(ativos.reduce((a, m) => a + m.valor, 0));
@@ -207,6 +234,9 @@ export function resumirCustosFixos(manuais: CustoFixo[], folha: LinhaFolhaFixa[]
     folhaOutrosContratos,
     prolabore,
     totalFolha,
+    totalFgts,
+    totalReserva,
+    totalFolhaComEncargos: r2(totalFolha + totalFgts + totalReserva),
     totalManuais,
     totalGeral: r2(totalFolha + totalManuais),
     totalSemProlabore: r2(totalFolha - prolabore + totalManuais),

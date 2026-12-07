@@ -128,9 +128,9 @@ export const CustosFixos: React.FC = () => {
   };
 
   const cartoes = [
-    { titulo: 'Total fixo por mês', valor: resumo.totalGeral, destaque: true, nota: 'Folha + outros custos, com pró-labore' },
+    { titulo: 'Total fixo por mês', valor: resumo.totalGeral, destaque: true, nota: 'O que realmente se paga: folha + outros custos, com pró-labore' },
     { titulo: 'Sem pró-labore', valor: resumo.totalSemProlabore, nota: 'O que sai do caixa enquanto os sócios não retiram' },
-    { titulo: 'Folha (automática)', valor: resumo.totalFolha, nota: `${linhasFolha.length} pessoas, com encargos e provisões` },
+    { titulo: 'Folha paga (automática)', valor: resumo.totalFolha, nota: `${linhasFolha.length} pessoas: remuneração e benefícios` },
     { titulo: 'Outros custos fixos', valor: resumo.totalManuais, nota: `${resumo.quantidadeManuaisAtivos} itens ativos` },
   ];
 
@@ -156,6 +156,15 @@ export const CustosFixos: React.FC = () => {
         ))}
       </div>
 
+      <div className="rounded-2xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-xs text-amber-900 flex items-start gap-2">
+        <Info className="w-4 h-4 mt-0.5 shrink-0" />
+        <span>
+          <strong>Fora do custo fixo:</strong> FGTS de <span className="font-num font-bold">{formatarValor(resumo.totalFgts)}</span> (obrigação mensal) e reserva de 13º e férias de{' '}
+          <span className="font-num font-bold">{formatarValor(resumo.totalReserva)}</span> (para guardar quando o caixa permitir). Com eles, a folha custa{' '}
+          <span className="font-num font-bold">{formatarValor(resumo.totalFolhaComEncargos)}</span> por mês.
+        </span>
+      </div>
+
       {/* Folha automática */}
       <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-3">
         <div className="pb-3 border-b border-slate-100">
@@ -166,8 +175,8 @@ export const CustosFixos: React.FC = () => {
           <p className="text-xs text-slate-500 mt-0.5 flex items-start gap-1">
             <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             <span>
-              Valores vindos de Funcionários (salário, adicional, vale-transporte, alimentação, FGTS e provisões de férias e 13º). Para mudar um valor, edite o
-              cadastro do colaborador.
+              Valores vindos de Funcionários. O fixo soma salário, adicional, vale-transporte e alimentação (e o INSS patronal, se houver). FGTS e reserva de 13º e férias aparecem
+              ao lado, em cinza, e ficam fora do fixo. Para mudar um valor, edite o cadastro do colaborador.
             </span>
           </p>
         </div>
@@ -182,8 +191,9 @@ export const CustosFixos: React.FC = () => {
                   <th className="py-2 pr-3">Contrato</th>
                   <th className="py-2 pr-3 text-right">Remuneração</th>
                   <th className="py-2 pr-3 text-right">Benefícios</th>
-                  <th className="py-2 pr-3 text-right">Encargos e provisões</th>
-                  <th className="py-2 text-right">Custo mensal</th>
+                  <th className="py-2 pr-3 text-right">Pago por mês</th>
+                  <th className="py-2 pr-3 text-right text-slate-400">FGTS</th>
+                  <th className="py-2 text-right text-slate-400">Reserva 13º/férias</th>
                 </tr>
               </thead>
               <tbody>
@@ -196,29 +206,35 @@ export const CustosFixos: React.FC = () => {
                     <td className="py-2 pr-3">{ROTULO_GRUPO[l.grupo]}</td>
                     <td className="py-2 pr-3 text-right font-num">{formatarValor(l.remuneracaoBruta)}</td>
                     <td className="py-2 pr-3 text-right font-num">{formatarValor(l.beneficios)}</td>
-                    <td className="py-2 pr-3 text-right font-num">{formatarValor(l.encargosProvisoes)}</td>
-                    <td className="py-2 text-right font-num font-bold">{formatarValor(l.custoMensal)}</td>
+                    <td className="py-2 pr-3 text-right font-num font-bold">{formatarValor(l.pagoMensal)}</td>
+                    <td className="py-2 pr-3 text-right font-num text-slate-400">{formatarValor(l.fgts)}</td>
+                    <td className="py-2 text-right font-num text-slate-400">{formatarValor(l.reserva)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="text-[11px]">
-                  <td colSpan={5} className="pt-3 pr-3 text-right text-slate-500">CLT</td>
-                  <td className="pt-3 text-right font-num font-semibold">{formatarValor(resumo.folhaClt)}</td>
+                  <td colSpan={4} className="pt-3 pr-3 text-right text-slate-500">CLT</td>
+                  <td className="pt-3 pr-3 text-right font-num font-semibold">{formatarValor(resumo.folhaClt)}</td>
+                  <td colSpan={2} />
                 </tr>
                 {resumo.folhaOutrosContratos > 0 && (
                   <tr className="text-[11px]">
-                    <td colSpan={5} className="pr-3 text-right text-slate-500">Outros contratos</td>
-                    <td className="text-right font-num font-semibold">{formatarValor(resumo.folhaOutrosContratos)}</td>
+                    <td colSpan={4} className="pr-3 text-right text-slate-500">Outros contratos</td>
+                    <td className="pr-3 text-right font-num font-semibold">{formatarValor(resumo.folhaOutrosContratos)}</td>
+                    <td colSpan={2} />
                   </tr>
                 )}
                 <tr className="text-[11px]">
-                  <td colSpan={5} className="pr-3 text-right text-slate-500">Pró-labore (sócios)</td>
-                  <td className="text-right font-num font-semibold">{formatarValor(resumo.prolabore)}</td>
+                  <td colSpan={4} className="pr-3 text-right text-slate-500">Pró-labore (sócios)</td>
+                  <td className="pr-3 text-right font-num font-semibold">{formatarValor(resumo.prolabore)}</td>
+                  <td colSpan={2} />
                 </tr>
                 <tr className="text-xs">
-                  <td colSpan={5} className="pt-1 pr-3 text-right font-bold text-[#003064]">Total da folha</td>
-                  <td className="pt-1 text-right font-num font-extrabold text-[#003064]">{formatarValor(resumo.totalFolha)}</td>
+                  <td colSpan={4} className="pt-1 pr-3 text-right font-bold text-[#003064]">Total da folha</td>
+                  <td className="pt-1 pr-3 text-right font-num font-extrabold text-[#003064]">{formatarValor(resumo.totalFolha)}</td>
+                  <td className="pt-1 pr-3 text-right font-num font-semibold text-slate-400">{formatarValor(resumo.totalFgts)}</td>
+                  <td className="pt-1 text-right font-num font-semibold text-slate-400">{formatarValor(resumo.totalReserva)}</td>
                 </tr>
               </tfoot>
             </table>
