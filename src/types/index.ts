@@ -226,6 +226,8 @@ export interface Lancamento {
   natureza_receita?: NaturezaReceita;
   /** Retirada de sócio (pró-labore, lucros, adiantamento ou reembolso) (Parte 36). */
   retirada_socio?: RetiradaSocio;
+  /** Compra, custo ou venda de um veículo ou equipamento (Parte 37). */
+  ativo_ref?: AtivoRef;
   origem_importacao?: OrigemImportacao;
   /** Competência (YYYY-MM) à qual este lançamento pertence (Parte 23B) */
   competencia?: string;
@@ -489,6 +491,66 @@ export interface SocioEmpresa {
   quotas?: number;
   /** Data do registro na Junta Comercial em que o sócio entrou (AAAA-MM-DD). */
   data_ingresso?: string;
+}
+
+/** Veículos e equipamentos da empresa (Parte 37). */
+export type CategoriaAtivo = 'veiculo' | 'equipamento';
+/** Uso próprio (imobilizado) ou compra para revenda (estoque). */
+export type FinalidadeAtivo = 'uso' | 'revenda';
+export type StatusAtivo = 'em_estoque' | 'em_uso' | 'vendido' | 'baixado';
+export type TipoVencimentoAtivo = 'ipva' | 'seguro' | 'licenciamento' | 'revisao' | 'garantia' | 'outro';
+
+export interface CustoAtivo {
+  id: string;
+  descricao: string;
+  valor: number;
+  data: string;
+  lancamento_id?: string;
+}
+
+export interface VencimentoAtivo {
+  id: string;
+  tipo: TipoVencimentoAtivo;
+  data: string;
+  valor?: number;
+  descricao?: string;
+}
+
+export interface Ativo {
+  id: string;
+  categoria: CategoriaAtivo;
+  finalidade: FinalidadeAtivo;
+  status: StatusAtivo;
+  descricao: string;
+  marca?: string;
+  modelo?: string;
+  /** Placa e RENAVAM (veículo) ou número de série (equipamento). */
+  identificacao?: string;
+  ano?: number;
+  data_compra: string;
+  valor_compra: number;
+  fornecedor?: string;
+  nf_compra?: string;
+  financiado?: boolean;
+  lancamento_compra_id?: string;
+  custos: CustoAtivo[];
+  /** Projeto em que o equipamento foi aplicado ou ao qual está reservado. */
+  projeto_id?: string;
+  data_venda?: string;
+  valor_venda?: number;
+  comprador?: string;
+  nf_venda?: string;
+  lancamento_venda_id?: string;
+  vencimentos: VencimentoAtivo[];
+  observacoes?: string;
+  criado_em: string;
+}
+
+/** Liga um lançamento a um veículo ou equipamento (Parte 37). */
+export interface AtivoRef {
+  ativo_id: string;
+  papel: 'compra' | 'custo' | 'venda';
+  finalidade: FinalidadeAtivo;
 }
 
 /** Natureza da retirada de um sócio (Parte 36). */

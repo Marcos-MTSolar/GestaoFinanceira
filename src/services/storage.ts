@@ -54,6 +54,7 @@ import {
   CustoFixo,
   DadosCadastraisEmpresa,
   NaturezaRetirada,
+  Ativo,
   ResumoSaldoConta,
   Funcionario,
   PeriodoPonto,
@@ -129,6 +130,7 @@ import { verificarAgendamentos } from '../utils/extrato/verificarAgendamentos';
 import { obterHojeISO } from '../utils/formatters';
 import { custosFixosPadrao } from '../utils/custosFixos';
 import { dadosCadastraisPadrao, VERSAO_DOCUMENTOS } from '../utils/dadosEmpresa';
+import { ativoForaDoResultado, categoriaDoLancamentoAtivo, montarLancamentoAtivo, statusInicial, validarAtivo } from '../utils/ativos';
 import { CATEGORIA_RETIRADA, retiradaForaDoResultado, montarLancamentoRetirada, montarRetirada, validarRetirada, type ParamsLancamentoRetirada } from '../utils/retiradasSocios';
 
 // Nomes das coleções do Firestore
@@ -146,6 +148,7 @@ const FIRESTORE_COLLECTIONS = {
   REGRAS_IMPORTACAO: 'regras_importacao',
   IMPORTOES: 'importacoes',
   RECORRENCIAS: 'recorrencias',
+  ATIVOS: 'ativos',
 };
 
 const STORAGE_KEYS = {
@@ -215,6 +218,7 @@ let cacheRegrasImportacao: RegraImportacao[] = [];
 let cacheImportacoes: RegistroImportacao[] = [];
 // Parte 23B: modelos de recorrência automática
 let cacheRecorrencias: RecorrenciaLancamento[] = [];
+let cacheAtivos: Ativo[] = [];
 let usuarioAtualCache: UsuarioAutorizado | null = null;
 
 let isCarregadoState = false;
@@ -440,6 +444,19 @@ export const dbService = {
           () => marcarCarregado()
         )
       );
+
+      // Parte 37: veículos e equipamentos
+      unsubscribers.push(
+        onSnapshot(
+          collection(db, FIRESTORE_COLLECTIONS.ATIVOS),
+          (snap) => {
+            cacheAtivos = snap.docs.map((d) => d.data() as Ativo);
+            notify('ativos');
+            marcarCarregado();
+          },
+          () => marcarCarregado()
+        )
+      );
     } catch (e) {
       isCarregadoState = true;
       notify('carregando');
@@ -468,6 +485,7 @@ export const dbService = {
     cacheRegrasImportacao = [];
     cacheImportacoes = [];
     cacheRecorrencias = [];
+    cacheAtivos = [];
     usuarioAtualCache = null;
     localStorage.removeItem(STORAGE_KEYS.USUARIO_ATUAL);
 
@@ -1396,6 +1414,85 @@ export const dbService = {
       return this.saveDadosCadastrais(dadosCadastraisPadrao(), 'documentos');
     }
     return false;
+  },
+
+  // ─── Parte 37: veículos e equipamentos ───────────────────────────────────
+  getAtivos(): Ativo[] {
+    return cacheAtivos;
+  },
+
+  /** Salva (cria ou atualiza) um veículo ou equipamento. Só administrador, depois do carregamento. */
+  saveAtivo(a: Ativo): { ok: boolean; erro?: string; ativo?: Ativo } {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return { ok: false, erro: 'Aguarde o carregamento e confirme que você é administrador.' };
+    const erro = validarAtivo(a);
+    if (erro) return { ok: false, erro };
+    const docId = a.id || `ativo-${Date.now()}`;
+    const existente = cacheAtivos.find((x) => x.id === docId);
+    const item: Ativo = { ...a, id: docId, status: a.status || statusInicial(a.finalidade), criado_em: a.criado_em || new Date().toISOString() };
+    setDoc(doc(db, FIRESTORE_COLLECTIONS.ATIVOS, docId), item, { merge: true }).catch((e) => {
+      console.warn('Erro async saveAtivo:', e);
+      avisarFalhaGravacao('saveAtivo', e);
+    });
+    const idx = cacheAtivos.findIndex((x) => x.id === docId);
+    if (idx >= 0) cacheAtivos[idx] = item;
+    else cacheAtivos.push(item);
+    notify('ativos');
+    this.registrarAlteracao('sistema', existente ? 'edicao' : 'criacao', `${existente ? 'Ativo atualizado' : 'Ativo cadastrado'}: ${item.descricao}`, `${item.categoria} • ${item.finalidade} • ${item.status}`);
+    return { ok: true, ativo: item };
+  },
+
+  /** Exclui o cadastro. Os lançamentos ligados continuam, mas perdem a marca do ativo. */
+  deleteAtivo(id: string): boolean {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
+    const a = cacheAtivos.find((x) => x.id === id);
+    if (!a) return false;
+    deleteDoc(doc(db, FIRESTORE_COLLECTIONS.ATIVOS, id)).catch((e) => console.warn('Erro async deleteAtivo:', e));
+    cacheAtivos = cacheAtivos.filter((x) => x.id !== id);
+    notify('ativos');
+    for (const l of cacheLancamentos.filter((x) => x.ativo_ref?.ativo_id === id)) this.desvincularLancamentoAtivo(l.id);
+    this.registrarAlteracao('sistema', 'exclusao', `Ativo excluído: ${a.descricao}`);
+    return true;
+  },
+
+  /** Garante a categoria do lançamento de ativo e devolve o id dela. */
+  categoriaDoAtivo(finalidade: Ativo['finalidade'], papel: 'compra' | 'custo' | 'venda'): string {
+    const c = categoriaDoLancamentoAtivo(finalidade, papel);
+    return this.saveCategoria({ id: c.id, nome: c.nome, tipo: c.tipo, cor: c.cor, padrao: false }).id;
+  },
+
+  /** Cria o lançamento pago da compra, custo ou venda e devolve o id. */
+  criarLancamentoAtivo(p: Omit<Parameters<typeof montarLancamentoAtivo>[0], 'idUnico'>): string | null {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return null;
+    const l = montarLancamentoAtivo(p);
+    l.categoria_id = this.categoriaDoAtivo(p.finalidade, p.papel);
+    this.saveLancamento(l);
+    this.registrarAlteracao('sistema', 'criacao', `Lançamento de ${p.papel} de ativo: ${p.descricao}`, `R$ ${p.valor.toFixed(2)} • ${p.data}`);
+    return l.id;
+  },
+
+  /** Liga um lançamento que já existe ao ativo (a categoria muda para a do ativo). */
+  vincularLancamentoAtivo(lancamentoId: string, ativo: Ativo, papel: 'compra' | 'custo' | 'venda'): boolean {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
+    const l = cacheLancamentos.find((x) => x.id === lancamentoId);
+    if (!l) return false;
+    const natureza = papel === 'venda' && ativo.finalidade === 'revenda' ? { natureza_receita: 'venda' as const } : {};
+    this.saveLancamento({ ...l, ...natureza, categoria_id: this.categoriaDoAtivo(ativo.finalidade, papel), ativo_ref: { ativo_id: ativo.id, papel, finalidade: ativo.finalidade } });
+    this.registrarAlteracao('sistema', 'edicao', `Lançamento vinculado ao ativo: ${ativo.descricao}`, `${papel} • ${l.descricao} • R$ ${l.valor.toFixed(2)}`);
+    return true;
+  },
+
+  desvincularLancamentoAtivo(lancamentoId: string): boolean {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
+    const idx = cacheLancamentos.findIndex((x) => x.id === lancamentoId);
+    if (idx < 0 || !cacheLancamentos[idx].ativo_ref) return false;
+    const { ativo_ref: _removido, ...resto } = cacheLancamentos[idx];
+    cacheLancamentos[idx] = resto as Lancamento;
+    updateDoc(doc(db, FIRESTORE_COLLECTIONS.LANCAMENTOS, lancamentoId), { ativo_ref: deleteField() }).catch((e) => {
+      console.warn('Erro async desvincularLancamentoAtivo:', e);
+      avisarFalhaGravacao('desvincularLancamentoAtivo', e);
+    });
+    notify('lancamentos');
+    return true;
   },
 
   // Retiradas dos sócios (Parte 36). Ficam em `lancamentos` (campo retirada_socio), sem coleção nova.
@@ -2910,7 +3007,7 @@ export const dbService = {
 
   gerarRelatorioDRE(dataIni?: string, dataFim?: string) {
     // Distribuição de lucros, adiantamentos e reembolsos a sócios não são despesa da empresa (Parte 36).
-    const todos = this.getLancamentos().filter((l) => l.status === 'pago' && l.origem !== 'transferencia' && !retiradaForaDoResultado(l));
+    const todos = this.getLancamentos().filter((l) => l.status === 'pago' && l.origem !== 'transferencia' && !retiradaForaDoResultado(l) && !ativoForaDoResultado(l));
     const categorias = this.getCategoriasUnicas();
 
     const filtrados = todos.filter((l) => {

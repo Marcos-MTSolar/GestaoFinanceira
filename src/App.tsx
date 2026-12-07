@@ -19,6 +19,7 @@ import { ContasReceber } from './pages/ContasReceber';
 import { Funcionarios } from './pages/Funcionarios';
 import { CustosFixos } from './pages/CustosFixos';
 import { Socios } from './pages/Socios';
+import { Ativos } from './pages/Ativos';
 import { Projetos } from './pages/Projetos';
 import { Relatorios } from './pages/Relatorios';
 import { Cadastros } from './pages/Cadastros';
@@ -34,6 +35,7 @@ const TITULOS_PAGINAS: Record<PaginaId, string> = {
   funcionarios: 'Funcionários & Folha',
   custosfixos: 'Custos Fixos',
   socios: 'Retiradas dos Sócios',
+  ativos: 'Veículos e Equipamentos',
   relatorios: 'Relatórios Financeiros',
   cadastros: 'Cadastros Auxiliares',
   configuracoes: 'Configurações',
@@ -169,6 +171,8 @@ const AppContent: React.FC = () => {
         return <CustosFixos />;
       case 'socios':
         return <Socios />;
+      case 'ativos':
+        return <Ativos />;
       case 'relatorios':
         return <Relatorios />;
       case 'cadastros':
