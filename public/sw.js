@@ -1,5 +1,5 @@
 // MT Solar Service Worker - Progressive Web App
-const CACHE_NAME = 'mtsolar-cache-v1';
+const CACHE_NAME = 'mtsolar-cache-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -39,6 +39,23 @@ self.addEventListener('fetch', (event) => {
   // Let browser handle chrome-extension or external api requests normally
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Navegação (index.html): rede primeiro, para o app novo aparecer logo após um deploy.
+  // Sem internet, cai para a cópia guardada.
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const copia = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copia));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request).then((c) => c || caches.match('/index.html')))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {

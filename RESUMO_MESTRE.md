@@ -1907,3 +1907,70 @@ px tsc --noEmit:** 0 erros de compilação.
 pm run lint:hooks:** 0 advertências e 0 erros.
   - **
 pm run build:** Sucesso absoluto (dist gerado em 1.83s).
+
+
+---
+
+### PARTE 25 – Correção do ano no parser Sicoob PDF
+- **Data e Hora:** 06/12/2026
+- **Commit/Deploy:** ce6b2c5
+- **Objetivo:** Corrigir lançamentos do extrato Sicoob PDF datados depois do fim do período (ex.: 07/12 em um extrato de 01/12 a 06/12), que eram jogados para o ano anterior e quebravam a conferência de saldo.
+- **Solução:** `inferirAno` (src/utils/extrato/parsers/sicoobPdf.ts) passa a usar o ano do período quando início e fim são do mesmo ano.
+- **Testes:** `npm run test:25` (10 asserções).
+
+### PARTE 27 – INSS progressivo, VT e alimentação por dia de trabalho, feriados e custo real da folha
+- **Data e Hora:** 06/12/2026
+- **Commit/Deploy:** fe0fdfe
+- **Objetivo:** Alinhar a folha aos documentos da contabilidade (extrato mensal de novembro/2026, recibos de VT de dezembro/2026) e tirar números inventados do app.
+- **Regras de negócio confirmadas:**
+  - Salário mínimo 2026: R$ 1.621,00. Teto do INSS: R$ 8.475,55.
+  - INSS do empregado CLT: tabela progressiva 2026 (7,5% até 1.621,00; 9% até 2.902,84; 12% até 4.354,27; 14% até 8.475,55). A contabilidade corta cada faixa no centavo (truncamento), e a função faz o mesmo: 1.621,00 = 121,57; 1.740,00 = 132,28; 1.800,00 = 137,68; 2.107,30 = 165,33; 2.600,00 = 209,68.
+  - Sócios (pró-labore de R$ 3.242,00): INSS de 11% limitado ao teto (máximo R$ 932,31). 3.242,00 = 356,62.
+  - Empresa no Simples Nacional: a contribuição patronal está dentro do DAS (Anexos I, II, III e V); só o Anexo IV paga 20% à parte. O INSS patronal do cadastro de funcionário passou a ter padrão 0. FGTS de 8% continua só para CLT.
+  - VT: desconto do funcionário = 6% do salário base (sem adicionais), limitado ao custo do VT. Passagem Grande Recife R$ 4,50. VT é enviado junto com a 2ª quinzena. Dezembro/2026 = 22 dias de trabalho = 44 vales = R$ 198,00.
+  - Alimentação paga via iFood (R$ 20,00 por dia de trabalho por padrão; Marcos e Tiago têm R$ 500,00 fixos).
+- **Arquivos criados:** `src/utils/folha/inss.ts`, `src/utils/folha/diasUteis.ts`, `src/components/CalendarioFeriados.tsx`, `scripts/test_parte_27.ts`.
+- **Arquivos modificados:** `src/types/index.ts` (DescontoRecorrente.tipo ganhou 'inss_clt' e 'inss_prolabore'; Funcionario.vt_valor_passagem, vt_passagens_por_dia, alimentacao_valor_dia; ConfiguracoesEmpresa.feriados_extras), `src/utils/descontos.ts`, `src/services/storage.ts` (custo total soma VT/alimentação por dia; `obterResumoFolha` do Dashboard passa a somar o custo real dos funcionários ativos em vez de números de exemplo), `src/pages/Funcionarios.tsx`, `src/pages/Configuracoes.tsx`, `package.json` (`test:27`).
+- **Feriados:** 10 nacionais calculados (inclui Sexta-feira Santa pela Páscoa e Consciência Negra, 20/11). Carnaval e Corpus Christi são ponto facultativo e não entram sozinhos. Municipais, estaduais e facultativos são cadastrados em Configurações (campo `feriados_extras` do documento configuracoes/empresa).
+- **Cadastro de funcionário novo:** sem benefícios fixos nem data de nascimento inventados; vem com passagem R$ 4,50, 2 passagens por dia e alimentação R$ 20,00 por dia.
+- **Testes:** `npm run test:27` (33 asserções), lint, lint:hooks e build aprovados; teste manual no app publicado com o cadastro do Alisson (benefícios R$ 638,00 em dezembro; descontos 97,26 de VT + 165,33 de INSS = 262,59).
+- **Observação de deploy:** o service worker (public/sw.js) usava cache stale-while-revalidate também para o index.html, então depois de um deploy era preciso recarregar duas vezes para ver a versão nova. Na Parte 29 a navegação passou a ser rede primeiro (com cache só se estiver sem internet) e o cache foi para a versão v2.
+
+### PARTE 28 – Importador do extrato PDF do Mercado Pago (banco 323)
+- **Data e Hora:** 06/12/2026
+- **Commit/Deploy:** 431f441
+- **Objetivo:** Importar o extrato de conta do Mercado Pago (PDF) com conciliação, e cadastrar a conta no app.
+- **Solução:** `src/utils/extrato/parsers/mercadoPagoPdf.ts` lê período, titular, CPF/CNPJ, agência e conta, saldo inicial e final, e as linhas (data, descrição, ID da operação, valor, saldo) pelas posições das colunas. Valor negativo = débito. O saldo corrido é conferido linha a linha e o arquivo é rejeitado se divergir. O ID da operação vira o FITID para evitar duplicidade. Banco registrado em `BANCOS_REGISTRADOS` (código 323); `observacoesHelper` reconhece 323 (Mercado Pago) e 290 (PagSeguro).
+- **Dados gravados:** conta "Mercado Pago MT Solar" criada pela tela de Contas Bancárias.
+- **Testes:** `npm run test:28` (33 asserções).
+- **Pendências:** importar o PDF pela tela (Contas Bancárias > Importar Extrato). PagSeguro ainda não tem leitor: precisa de um extrato de exemplo. As linhas "Liberação de dinheiro" do Mercado Pago provavelmente são crédito de maquineta (ver Parte 30).
+
+### PARTE 29 – Notas fiscais em Projetos e Serviços
+- **Data e Hora:** 07/12/2026
+- **Objetivo:** Permitir informar a NF (número, data, valor e tipo) em cada projeto/serviço e acompanhar o quanto do contrato já foi faturado.
+- **Solução:** `Projeto.notas_fiscais` (tipo `NotaFiscalProjeto`: número, data de emissão, valor, tipo serviço/produto/mista, cancelada). Função pura `src/utils/notasFiscais.ts` (`resumirNotasFiscais`: total emitido, saldo a emitir, % do contrato, alerta de excesso, total por tipo, ignorando canceladas; `validarNotaFiscal`: número obrigatório e único por projeto, valor maior que zero, data obrigatória). Cadastro dentro de Editar projeto; a ficha do projeto mostra o card "Notas Fiscais" com totais. Não há integração com prefeitura/SEFAZ: o valor é informado.
+- **Arquivos:** `src/utils/notasFiscais.ts`, `scripts/test_parte_29.ts`, `src/types/index.ts`, `src/pages/Projetos.tsx`, `package.json` (`test:29`).
+- **Testes:** `npm run test:29` (16 asserções).
+
+### PARTE 30 – Faturamento da maquineta com banco vinculado
+- **Data e Hora:** 07/12/2026
+- **Objetivo:** Informar o faturamento das maquinetas (bruto, taxa e líquido) e cadastrar a conta bancária de cada uma, para o lançamento ficar vinculado à linha do extrato.
+- **Solução:** `ConfiguracoesEmpresa.maquinetas` (tipo `Maquineta`: nome, operadora, conta_id, taxa_percentual, ativa), cadastradas em Configurações. O botão "Faturamento Maquineta" em Lançamentos cria uma receita pendente com o valor líquido na conta da maquineta (`valor_original` = bruto, `desconto` = taxa, forma de pagamento cartão, campo `maquineta` com bruto, taxa e data da venda). Quando o crédito aparece no extrato importado, a conciliação existente vincula o lançamento pendente. `resumirFaturamentoMaquinetas` soma bruto, taxas e líquido por maquineta e período.
+- **Decisão:** as maquinetas ficam no documento configuracoes/empresa e o faturamento fica em `lancamentos`, para não criar coleção nova nem mexer em firestore.rules.
+- **Arquivos:** `src/utils/maquineta.ts`, `src/components/MaquinetasConfig.tsx`, `src/components/ModalFaturamentoMaquineta.tsx`, `scripts/test_parte_30.ts`, `src/types/index.ts`, `src/pages/Configuracoes.tsx`, `src/pages/Lancamentos.tsx`, `package.json` (`test:30`).
+- **Testes:** `npm run test:30` (26 asserções).
+- **Pendência:** cadastrar as maquinetas reais (Mercado Pago e PagSeguro) e a taxa de cada uma; conferir se a conciliação vincula o crédito do extrato ao lançamento no primeiro uso real.
+
+### PARTE 31 – Conferência de horas extras e VT na 2ª quinzena
+- **Data e Hora:** 07/12/2026
+- **Objetivo:** Dar a RH e contabilidade uma visão para conferir dias úteis, feriados e horas extras, e mostrar o VT que acompanha a 2ª quinzena.
+- **Solução:** `src/utils/folha/horasExtras.ts` (`classificarDia`: útil, sábado, domingo ou feriado, com feriado tendo precedência; `contarDiasDoMes`; `valorHoraNormal` com jornada de 220h e adicional de periculosidade na base; `valorHoraExtra` com 50% em dia útil/sábado e 100% em domingo/feriado). O card de feriados em Configurações ganhou a conferência por mês e por funcionário CLT. Na tabela da folha aparece "VT c/ 2ª quinzena: valor (quantidade de vales)", só informativo: não gera lançamento.
+- **Limitação:** não existe lançamento de horas trabalhadas nem banco de horas gravado. Os percentuais podem mudar por convenção coletiva ou acordo de banco de horas.
+- **Arquivos:** `src/utils/folha/horasExtras.ts`, `scripts/test_parte_31.ts`, `src/components/CalendarioFeriados.tsx`, `src/pages/Funcionarios.tsx`, `package.json` (`test:31`).
+- **Testes:** `npm run test:31` (19 asserções).
+
+### PENDÊNCIAS CONHECIDAS (07/12/2026)
+- **Parte 26 – Simples Nacional:** tabelas dos Anexos I (4,00%/0; 7,30%/5.940; 9,50%/13.860; 10,70%/22.500; 14,30%/87.300; 19,00%/378.000) e III (6,00%/0; 11,20%/9.360; 13,50%/17.640; 16,00%/35.640; 21,00%/125.640; 33,00%/648.000) editáveis em Configurações; alíquota efetiva = (RBT12 x nominal - dedução) / RBT12; DAS = receita do mês x alíquota efetiva por anexo. Depende de: confirmação da opção pelo Simples e desde quando, histórico de RBT12 dos 12 meses anteriores, divisão comércio/serviço, regime de caixa ou competência, retenções de ISS/ICMS e Fator R.
+- **Folha:** conferir os 11 cadastros (INSS CLT automático, VT e alimentação por dia) com o app aberto; lançar o VT efetivamente pago; situação da Soraia (licença-maternidade a confirmar); periculosidade dos auxiliares fotovoltaicos a confirmar com a contabilidade; pró-labore efetivamente pago a Marcos e Tiago ainda sem lançamentos classificados.
+- **Banco de horas:** sem registro de horas trabalhadas; exigiria coleção nova (e alteração em firestore.rules).
+- **PagSeguro:** sem leitor de extrato.

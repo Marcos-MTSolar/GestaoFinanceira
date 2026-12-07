@@ -3,7 +3,8 @@ import { dbService, subscribe } from '../services/storage';
 import { useAuth } from '../context/AuthContext';
 import { usePrivacy } from '../context/PrivacyContext';
 import { formatarMoeda, formatarDataBR, formatarCpfCnpj } from '../utils/formatters';
-import { Projeto, StatusProjeto, Lancamento } from '../types';
+import { Projeto, StatusProjeto, Lancamento, NotaFiscalProjeto } from '../types';
+import { resumirNotasFiscais, validarNotaFiscal } from '../utils/notasFiscais';
 import { Modal } from '../components/Modal';
 import {
   SunMedium,
@@ -53,6 +54,13 @@ export const Projetos: React.FC = () => {
   const [status, setStatus] = useState<StatusProjeto>('em_andamento');
   const [dataInicio, setDataInicio] = useState(new Date().toISOString().split('T')[0]);
   const [dataPrevisaoFim, setDataPrevisaoFim] = useState('');
+  // Parte 29: notas fiscais do projeto
+  const [notas, setNotas] = useState<NotaFiscalProjeto[]>([]);
+  const [nfNumero, setNfNumero] = useState('');
+  const [nfData, setNfData] = useState(new Date().toISOString().split('T')[0]);
+  const [nfValor, setNfValor] = useState('');
+  const [nfTipo, setNfTipo] = useState<NotaFiscalProjeto['tipo']>('servico');
+  const [nfErro, setNfErro] = useState('');
 
   const carregarDados = () => {
     setProjetos(dbService.getProjetos());
@@ -77,6 +85,8 @@ export const Projetos: React.FC = () => {
     setStatus('em_andamento');
     setDataInicio(new Date().toISOString().split('T')[0]);
     setDataPrevisaoFim('');
+    setNotas([]);
+    setNfErro('');
     setModalAberto(true);
   };
 
@@ -90,6 +100,8 @@ export const Projetos: React.FC = () => {
     setStatus(p.status);
     setDataInicio(p.data_inicio);
     setDataPrevisaoFim(p.data_previsao_fim || '');
+    setNotas(p.notas_fiscais || []);
+    setNfErro('');
     setModalAberto(true);
   };
 
@@ -106,10 +118,24 @@ export const Projetos: React.FC = () => {
       status,
       data_inicio: dataInicio,
       data_previsao_fim: dataPrevisaoFim,
+      notas_fiscais: notas,
     };
 
     dbService.saveProjeto(novoOuAtualizado);
     setModalAberto(false);
+  };
+
+  const adicionarNota = () => {
+    const nova = { numero: nfNumero, valor: Number(nfValor) || 0, data_emissao: nfData };
+    const erro = validarNotaFiscal(nova, notas);
+    if (erro) {
+      setNfErro(erro);
+      return;
+    }
+    setNotas([...notas, { id: 'nf-' + Date.now(), numero: nfNumero.trim(), valor: nova.valor, data_emissao: nfData, tipo: nfTipo }]);
+    setNfNumero('');
+    setNfValor('');
+    setNfErro('');
   };
 
   const excluirProjeto = (id: string, nomeProj: string, e?: React.MouseEvent) => {
@@ -318,6 +344,49 @@ export const Projetos: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Notas fiscais do projeto (Parte 29) */}
+          {(() => {
+            const nfs = fichaAtiva.projeto.notas_fiscais || [];
+            const rn = resumirNotasFiscais(nfs, fichaAtiva.valorContratado);
+            return (
+              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+                <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-serif text-lg font-bold text-[#003064]">Notas Fiscais</h3>
+                    <p className="text-xs text-slate-500">Para cadastrar ou corrigir notas, use Editar no projeto.</p>
+                  </div>
+                  <div className="text-right text-xs">
+                    <p className="font-bold text-[#003064]">{formatarValor(rn.totalEmitido)} emitido ({rn.percentualEmitido}% do contrato)</p>
+                    <p className={rn.excedeContrato ? 'text-red-600 font-semibold' : 'text-slate-500'}>
+                      {rn.excedeContrato ? `Excede o contrato em ${formatarValor(-rn.saldoAEmitir)}` : `${formatarValor(rn.saldoAEmitir)} a emitir`}
+                    </p>
+                  </div>
+                </div>
+                {nfs.length === 0 ? (
+                  <p className="p-6 text-center text-xs text-slate-400">Nenhuma nota fiscal informada para este projeto.</p>
+                ) : (
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                        <th className="py-2 px-4">Nota</th><th className="py-2 px-4">Emissão</th><th className="py-2 px-4">Tipo</th><th className="py-2 px-4 text-right">Valor</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {nfs.map((n) => (
+                        <tr key={n.id} className={n.cancelada ? 'opacity-50 line-through' : ''}>
+                          <td className="py-2 px-4 font-semibold">{n.numero}</td>
+                          <td className="py-2 px-4">{formatarDataBR(n.data_emissao)}</td>
+                          <td className="py-2 px-4 capitalize">{n.tipo === 'servico' ? 'Serviço' : n.tipo === 'produto' ? 'Produto' : 'Mista'}</td>
+                          <td className="py-2 px-4 text-right font-num">{formatarValor(n.valor)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Lista de Lançamentos Vinculados a este Projeto */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
@@ -723,6 +792,44 @@ export const Projetos: React.FC = () => {
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#003064] focus:outline-none"
               />
             </div>
+          </div>
+
+          {/* Notas fiscais (Parte 29) */}
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+            <p className="text-xs font-semibold text-slate-700">Notas fiscais emitidas (número e valor)</p>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <input type="text" value={nfNumero} onChange={(e) => setNfNumero(e.target.value)} placeholder="Nº da nota"
+                className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg" />
+              <input type="date" value={nfData} onChange={(e) => setNfData(e.target.value)}
+                className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg" />
+              <input type="number" step="0.01" min="0" value={nfValor} onChange={(e) => setNfValor(e.target.value)} placeholder="Valor R$"
+                className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg" />
+              <select value={nfTipo} onChange={(e) => setNfTipo(e.target.value as NotaFiscalProjeto['tipo'])}
+                className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                <option value="servico">Serviço</option>
+                <option value="produto">Produto</option>
+                <option value="mista">Mista</option>
+              </select>
+              <button type="button" onClick={adicionarNota} className="px-2 py-1.5 text-xs font-semibold bg-[#003064] text-white rounded-lg">+ Adicionar</button>
+            </div>
+            {nfErro && <p className="text-[11px] text-red-600">{nfErro}</p>}
+            {notas.map((n) => (
+              <div key={n.id} className="flex items-center justify-between text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                <span className={n.cancelada ? 'line-through text-slate-400' : 'font-medium'}>
+                  NF {n.numero} • {formatarDataBR(n.data_emissao)} • {n.tipo === 'servico' ? 'Serviço' : n.tipo === 'produto' ? 'Produto' : 'Mista'}
+                </span>
+                <span className="flex items-center gap-3">
+                  <span className="font-num font-bold">{formatarMoeda(n.valor)}</span>
+                  <button type="button" className="text-[10px] text-slate-500 underline"
+                    onClick={() => setNotas(notas.map((x) => (x.id === n.id ? { ...x, cancelada: !x.cancelada } : x)))}>
+                    {n.cancelada ? 'Reativar' : 'Cancelar'}
+                  </button>
+                  <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => setNotas(notas.filter((x) => x.id !== n.id))}>
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              </div>
+            ))}
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">

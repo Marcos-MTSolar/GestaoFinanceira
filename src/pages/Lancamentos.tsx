@@ -1,3 +1,4 @@
+import { ModalFaturamentoMaquineta } from '../components/ModalFaturamentoMaquineta';
 import React, { useState, useEffect, useMemo } from 'react';
 import { dbService, subscribe } from '../services/storage';
 import { useAuth } from '../context/AuthContext';
@@ -116,6 +117,7 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
 
   // Modal de Importação de Extratos
   const [importarExtratoAberto, setImportarExtratoAberto] = useState(false);
+  const [maquinetaModalAberto, setMaquinetaModalAberto] = useState(false);
 
   // FORMULÁRIO DE LANÇAMENTO
   const [tipo, setTipo] = useState<TipoLancamento>(tipoFixo || 'receita');
@@ -739,6 +741,15 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
               >
                 <UploadCloud className="w-4 h-4 text-[#1A4A85]" />
                 <span>Importar Extrato</span>
+              </button>
+
+              <button
+                onClick={() => setMaquinetaModalAberto(true)}
+                type="button"
+                className="flex items-center gap-1.5 px-3 py-2 bg-[#003064]/10 hover:bg-[#003064]/15 text-[#003064] text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                title="Informar faturamento da maquineta (cartão)"
+              >
+                <span>Faturamento Maquineta</span>
               </button>
 
               <button
@@ -1923,6 +1934,8 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
         }}
       />
 
+
+      <ModalFaturamentoMaquineta isOpen={maquinetaModalAberto} onClose={() => setMaquinetaModalAberto(false)} />
     </div>
   );
 };

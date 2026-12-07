@@ -63,6 +63,17 @@ export interface Contato {
   cidade: string;
 }
 
+/** Nota fiscal emitida para um projeto/serviço (Parte 29). Pode ser só o valor informado, sem integração com a prefeitura/SEFAZ. */
+export interface NotaFiscalProjeto {
+  id: string;
+  numero: string;
+  data_emissao: string; // YYYY-MM-DD
+  valor: number;
+  tipo: 'servico' | 'produto' | 'mista';
+  observacao?: string;
+  cancelada?: boolean;
+}
+
 export interface Projeto {
   id: string;
   nome: string; // Ex: "Instalação 5 kWp – Cliente X"
@@ -72,6 +83,7 @@ export interface Projeto {
   status: StatusProjeto;
   data_inicio: string;
   data_previsao_fim: string;
+  notas_fiscais?: NotaFiscalProjeto[];
 }
 
 export interface OrigemImportacao {
@@ -164,6 +176,25 @@ export interface AgendamentoLancamento {
   motivo_nao_localizado?: string;
 }
 
+/** Maquineta (cartão) cadastrada em Configurações: cada uma cai numa conta bancária (Parte 30). */
+export interface Maquineta {
+  id: string;
+  nome: string; // Ex.: "Mercado Pago Point", "PagSeguro Moderninha"
+  operadora?: string;
+  conta_id: string; // conta onde o valor líquido é creditado
+  taxa_percentual?: number; // taxa média cobrada sobre o bruto
+  ativa: boolean;
+}
+
+/** Dados do faturamento de maquineta guardados no lançamento de receita. */
+export interface DadosMaquinetaLancamento {
+  maquineta_id: string;
+  valor_bruto: number;
+  taxa_percentual: number;
+  taxa_valor: number;
+  data_venda: string; // YYYY-MM-DD
+}
+
 export interface Lancamento {
   id: string;
   tipo: TipoLancamento;
@@ -196,6 +227,8 @@ export interface Lancamento {
   competencia?: string;
   /** Metadados de agendamento bancário prévio (Parte 24E) */
   agendamento?: AgendamentoLancamento;
+  /** Faturamento de maquineta (Parte 30): valor = líquido; bruto e taxa ficam aqui */
+  maquineta?: DadosMaquinetaLancamento;
   criado_em: string;
 }
 
@@ -429,6 +462,8 @@ export interface ConfiguracoesEmpresa {
   balanco_manual?: ItemManualBalanco[];
   /** Feriados municipais, estaduais e pontos facultativos cadastrados para RH/contabilidade (Parte 27). */
   feriados_extras?: FeriadoCalendario[];
+  /** Maquinetas de cartão e a conta bancária de cada uma (Parte 30). */
+  maquinetas?: Maquineta[];
 }
 
 export interface ResumoSaldoConta {

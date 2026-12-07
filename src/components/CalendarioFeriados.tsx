@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { CalendarDays, Plus, Trash2 } from 'lucide-react';
 import { feriadosNacionais, diasDeTrabalhoDoMes, type FeriadoCalendario } from '../utils/folha/diasUteis';
-import { formatarDataBR } from '../utils/formatters';
+import { formatarDataBR, formatarMoeda } from '../utils/formatters';
+import { dbService } from '../services/storage';
+import { contarDiasDoMes, valorHoraNormal, valorHoraExtra } from '../utils/folha/horasExtras';
 
 interface Props {
   feriadosExtras: FeriadoCalendario[];
@@ -16,6 +18,8 @@ export const CalendarioFeriados: React.FC<Props> = ({ feriadosExtras, onChange, 
   const [ano, setAno] = useState(new Date().getFullYear());
   const [data, setData] = useState('');
   const [nome, setNome] = useState('');
+  const [mesConf, setMesConf] = useState(new Date().getMonth() + 1);
+  const [funcId, setFuncId] = useState('');
   const [abrangencia, setAbrangencia] = useState<FeriadoCalendario['abrangencia']>('municipal');
 
   const nacionais = useMemo(() => feriadosNacionais(ano), [ano]);
@@ -27,6 +31,16 @@ export const CalendarioFeriados: React.FC<Props> = ({ feriadosExtras, onChange, 
     () => MESES.map((_, i) => diasDeTrabalhoDoMes(ano, i + 1, { feriadosExtras }).length),
     [ano, feriadosExtras]
   );
+
+  const funcionarios = dbService.getFuncionarios().filter((f) => f.status === 'ativo' && f.tipo_contrato === 'CLT');
+  const contagem = useMemo(() => contarDiasDoMes(ano, mesConf, feriadosExtras), [ano, mesConf, feriadosExtras]);
+  const func = funcionarios.find((f) => f.id === funcId);
+  const adicionaisFunc = func
+    ? func.adicional_tipo === 'periculosidade' || func.adicional_tipo === 'insalubridade'
+      ? (func.salario_base * (func.adicional_percentual || 0)) / 100
+      : func.adicional_valor_fixo || 0
+    : 0;
+  const horaNormal = func ? valorHoraNormal(func.salario_base, adicionaisFunc) : 0;
 
   const adicionar = () => {
     if (!data || !nome.trim()) return;
@@ -118,6 +132,31 @@ export const CalendarioFeriados: React.FC<Props> = ({ feriadosExtras, onChange, 
         </div>
       )}
       <p className="text-[10px] text-slate-400">As alterações na lista são gravadas na hora.</p>
+
+      <div className="pt-4 border-t border-slate-100 space-y-3 text-xs">
+        <p className="font-semibold text-slate-700">Conferência de horas extras (RH e contabilidade)</p>
+        <div className="flex flex-wrap gap-2">
+          <select value={mesConf} onChange={(e) => setMesConf(Number(e.target.value))} className="px-3 py-1.5 border border-slate-300 rounded-xl bg-white">
+            {MESES.map((m, i) => <option key={m} value={i + 1}>{m}/{ano}</option>)}
+          </select>
+          <select value={funcId} onChange={(e) => setFuncId(e.target.value)} className="px-3 py-1.5 border border-slate-300 rounded-xl bg-white">
+            <option value="">Funcionário CLT…</option>
+            {funcionarios.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
+          </select>
+        </div>
+        <p className="text-slate-600">
+          {contagem.util} dias úteis • {contagem.sabado} sábados • {contagem.domingo} domingos • {contagem.feriado} feriados
+          {contagem.feriadosNoMes.length > 0 && ` (${contagem.feriadosNoMes.map((f) => `${formatarDataBR(f.data).slice(0, 5)} ${f.nome}`).join('; ')})`}
+        </p>
+        {func && (
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-2"><div className="text-[10px] text-slate-500">Hora normal (220h)</div><strong>{formatarMoeda(horaNormal)}</strong></div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-2"><div className="text-[10px] text-slate-500">Hora extra 50% (dia útil/sábado)</div><strong>{formatarMoeda(valorHoraExtra(horaNormal, 'util'))}</strong></div>
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-2"><div className="text-[10px] text-slate-500">Hora extra 100% (domingo/feriado)</div><strong>{formatarMoeda(valorHoraExtra(horaNormal, 'feriado'))}</strong></div>
+          </div>
+        )}
+        <p className="text-[10px] text-slate-400">Base: salário + adicional (periculosidade integra a hora extra), jornada de 220h/mês. Convenção coletiva ou acordo de banco de horas pode mudar os percentuais: confirme com a contabilidade.</p>
+      </div>
     </div>
   );
 };

@@ -5,6 +5,7 @@ import { ConfiguracoesEmpresa, UsuarioAutorizado, PapelUsuario, RegistroAuditori
 import { Modal } from '../components/Modal';
 import { ModalMesclarCategorias } from '../components/ModalMesclarCategorias';
 import { CalendarioFeriados } from '../components/CalendarioFeriados';
+import { MaquinetasConfig } from '../components/MaquinetasConfig';
 import { exportarTabelaGenericaCSV } from '../utils/csvExporter';
 import {
   Settings,
@@ -935,6 +936,17 @@ export const Configuracoes: React.FC = () => {
           </div>
         </div>
       </form>
+
+      {/* Parte 30: maquinetas e o banco de cada uma */}
+      <MaquinetasConfig
+        maquinetas={config.maquinetas || []}
+        contas={dbService.getContas()}
+        somenteLeitura={!isAdmin}
+        onChange={(lista) => {
+          setConfig({ ...config, maquinetas: lista });
+          if (isAdmin) dbService.saveConfiguracoes({ ...dbService.getConfiguracoes(), maquinetas: lista });
+        }}
+      />
 
       {/* Parte 27: calendário de feriados para RH e contabilidade */}
       <CalendarioFeriados

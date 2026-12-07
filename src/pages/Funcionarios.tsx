@@ -1221,6 +1221,23 @@ export const Funcionarios: React.FC = () => {
                               Prev.: 1ª {formatarValor(prevQuinzena.parcelas[0].valor)} • 2ª {formatarValor(prevQuinzena.parcelas[1].valor)}
                             </p>
                           )}
+                          {/* Parte 27: VT a enviar junto com a 2ª quinzena (informativo) */}
+                          {(f.vt_valor_passagem || 0) > 0 && (() => {
+                            const [mm, aa] = competenciaAtiva.split('/').map(Number);
+                            const b = calcularBeneficiosPorDia({
+                              vtValorPassagem: f.vt_valor_passagem,
+                              vtPassagensPorDia: f.vt_passagens_por_dia,
+                              salarioBase: f.salario_base,
+                              ano: aa,
+                              mes: mm,
+                              feriadosExtras: dbService.getConfiguracoes().feriados_extras,
+                            });
+                            return (
+                              <p className="text-[10px] text-slate-500 mt-0.5 font-sans" title={`${b.diasTrabalhados} dias de trabalho no mês; desconto do funcionário (6%): ${formatarMoeda(b.vt.descontoEmpregado)}`}>
+                                VT c/ 2ª quinzena: {formatarValor(b.vt.custoTotal)} ({b.vt.quantidade} vales)
+                              </p>
+                            );
+                          })()}
                           {/* D3: Selo âmbar de valor gerado desatualizado */}
                           {valorDesatualizado && (
                             <span
