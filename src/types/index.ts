@@ -74,6 +74,29 @@ export interface NotaFiscalProjeto {
   cancelada?: boolean;
 }
 
+/** Como o projeto é vendido: define quanto da venda é receita da MT Solar e qual nota fiscal deve existir (Parte 38). */
+export type ModalidadeProjeto = 'venda_direta' | 'financiado' | 'financiado_nf_completa';
+/** Quem executa a instalação. */
+export type ExecucaoProjeto = 'propria' | 'terceirizada' | 'mista';
+export type CategoriaCustoProjeto =
+  | 'kit'
+  | 'material_eletrico'
+  | 'mao_obra_propria'
+  | 'mao_obra_terceirizada'
+  | 'deslocamento'
+  | 'projeto_art'
+  | 'comissao'
+  | 'outros';
+
+export interface CustoPrevistoProjeto {
+  id: string;
+  categoria: CategoriaCustoProjeto;
+  descricao?: string;
+  valor: number;
+  /** Quem executa, quando for mão de obra terceirizada. */
+  terceiro_nome?: string;
+}
+
 export interface Projeto {
   id: string;
   nome: string; // Ex: "Instalação 5 kWp – Cliente X"
@@ -84,6 +107,15 @@ export interface Projeto {
   data_inicio: string;
   data_previsao_fim: string;
   notas_fiscais?: NotaFiscalProjeto[];
+  /** Venda direta, financiado (só o serviço é nosso) ou financiado com NF completa (Parte 38). */
+  modalidade?: ModalidadeProjeto;
+  /** Valor do kit (equipamentos). Em projeto financiado a distribuidora cobra o kit direto do cliente. */
+  valor_kit?: number;
+  /** Valor do serviço (projeto, instalação, homologação) que a MT Solar recebe. */
+  valor_servico?: number;
+  execucao?: ExecucaoProjeto;
+  /** Custos previstos por categoria, para comparar com o que foi lançado. */
+  custos_previstos?: CustoPrevistoProjeto[];
 }
 
 export interface OrigemImportacao {
@@ -474,6 +506,8 @@ export interface ConfiguracoesEmpresa {
   custos_fixos?: CustoFixo[];
   /** Dados do Cartão CNPJ, contrato social e inscrição estadual (Parte 34). */
   dados_cadastrais?: DadosCadastraisEmpresa;
+  /** Margem líquida mínima desejada nos projetos, em % (Parte 38). */
+  margem_minima_projetos?: number;
 }
 
 export interface CnaeEmpresa {

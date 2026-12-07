@@ -128,7 +128,8 @@ import {
 } from '../utils/extrato/saldoInicialHelper';
 import { verificarAgendamentos } from '../utils/extrato/verificarAgendamentos';
 import { obterHojeISO } from '../utils/formatters';
-import { custosFixosPadrao } from '../utils/custosFixos';
+import { custosFixosPadrao, montarLinhasFolhaFixa, resumirCustosFixos } from '../utils/custosFixos';
+import { MARGEM_MINIMA_PADRAO, type ParametrosMargem } from '../utils/projetosMargem';
 import { dadosCadastraisPadrao, VERSAO_DOCUMENTOS } from '../utils/dadosEmpresa';
 import { ativoForaDoResultado, categoriaDoLancamentoAtivo, montarLancamentoAtivo, statusInicial, validarAtivo } from '../utils/ativos';
 import { CATEGORIA_RETIRADA, retiradaForaDoResultado, montarLancamentoRetirada, montarRetirada, validarRetirada, type ParamsLancamentoRetirada } from '../utils/retiradasSocios';
@@ -1414,6 +1415,30 @@ export const dbService = {
       return this.saveDadosCadastrais(dadosCadastraisPadrao(), 'documentos');
     }
     return false;
+  },
+
+  // ─── Parte 38: parâmetros de margem e custo fixo mensal ─────────────────
+  /** Alíquota estimada e margem mínima usadas na análise dos projetos. */
+  getParametrosMargem(): ParametrosMargem {
+    const cfg = this.getConfiguracoes();
+    return {
+      aliquotaImposto: cfg.aliquota_imposto_padrao > 0 ? cfg.aliquota_imposto_padrao : 6,
+      margemMinima: cfg.margem_minima_projetos ?? MARGEM_MINIMA_PADRAO,
+    };
+  },
+
+  setMargemMinimaProjetos(valor: number): boolean {
+    if (!isCarregadoState || !this.isUsuarioAdmin() || !(valor >= 0 && valor < 90)) return false;
+    this.saveConfiguracoes({ ...this.getConfiguracoes(), margem_minima_projetos: valor });
+    this.registrarAlteracao('sistema', 'edicao', 'Margem mínima dos projetos alterada', `${valor}%`);
+    return true;
+  },
+
+  /** Total dos custos fixos do mês atual (folha com encargos + itens cadastrados), igual ao da aba Custos Fixos. */
+  getCustoFixoMensalTotal(): number {
+    const hoje = new Date();
+    const linhas = montarLinhasFolhaFixa(this.getFuncionarios(), (f) => this.calcularCustoTotalFuncionario(f, { ano: hoje.getFullYear(), mes: hoje.getMonth() + 1 }));
+    return resumirCustosFixos(this.getCustosFixos(), linhas).totalGeral;
   },
 
   // ─── Parte 37: veículos e equipamentos ───────────────────────────────────

@@ -3,7 +3,10 @@ import { dbService, subscribe } from '../services/storage';
 import { useAuth } from '../context/AuthContext';
 import { usePrivacy } from '../context/PrivacyContext';
 import { formatarMoeda, formatarDataBR, formatarCpfCnpj } from '../utils/formatters';
-import { Projeto, StatusProjeto, Lancamento, NotaFiscalProjeto } from '../types';
+import { Projeto, StatusProjeto, Lancamento, NotaFiscalProjeto, ModalidadeProjeto, ExecucaoProjeto, CustoPrevistoProjeto, CategoriaCustoProjeto } from '../types';
+import { ROTULO_MODALIDADE, ROTULO_EXECUCAO, ROTULO_CATEGORIA_CUSTO, CATEGORIAS_CUSTO_PROJETO, validarCustoPrevisto } from '../utils/projetosMargem';
+import { AnaliseMargemProjeto } from '../components/AnaliseMargemProjeto';
+import { CarteiraProjetos } from '../components/CarteiraProjetos';
 import { resumirNotasFiscais, validarNotaFiscal } from '../utils/notasFiscais';
 import { ROTULO_TIPO_NOTA } from '../utils/naturezaReceita';
 import { Modal } from '../components/Modal';
@@ -62,6 +65,17 @@ export const Projetos: React.FC = () => {
   const [nfValor, setNfValor] = useState('');
   const [nfTipo, setNfTipo] = useState<NotaFiscalProjeto['tipo']>('servico');
   const [nfErro, setNfErro] = useState('');
+  // Parte 38: modalidade, execução e custos previstos
+  const [modalidade, setModalidade] = useState<ModalidadeProjeto | ''>('');
+  const [valorKit, setValorKit] = useState('');
+  const [valorServico, setValorServico] = useState('');
+  const [execucao, setExecucao] = useState<ExecucaoProjeto | ''>('');
+  const [custosPrev, setCustosPrev] = useState<CustoPrevistoProjeto[]>([]);
+  const [cpCategoria, setCpCategoria] = useState<CategoriaCustoProjeto>('kit');
+  const [cpValor, setCpValor] = useState('');
+  const [cpDescricao, setCpDescricao] = useState('');
+  const [cpTerceiro, setCpTerceiro] = useState('');
+  const [cpErro, setCpErro] = useState('');
 
   const carregarDados = () => {
     setProjetos(dbService.getProjetos());
@@ -88,6 +102,12 @@ export const Projetos: React.FC = () => {
     setDataPrevisaoFim('');
     setNotas([]);
     setNfErro('');
+    setModalidade('');
+    setValorKit('');
+    setValorServico('');
+    setExecucao('');
+    setCustosPrev([]);
+    setCpErro('');
     setModalAberto(true);
   };
 
@@ -103,6 +123,12 @@ export const Projetos: React.FC = () => {
     setDataPrevisaoFim(p.data_previsao_fim || '');
     setNotas(p.notas_fiscais || []);
     setNfErro('');
+    setModalidade(p.modalidade || '');
+    setValorKit(p.valor_kit ? String(p.valor_kit) : '');
+    setValorServico(p.valor_servico ? String(p.valor_servico) : '');
+    setExecucao(p.execucao || '');
+    setCustosPrev(p.custos_previstos || []);
+    setCpErro('');
     setModalAberto(true);
   };
 
@@ -120,10 +146,30 @@ export const Projetos: React.FC = () => {
       data_inicio: dataInicio,
       data_previsao_fim: dataPrevisaoFim,
       notas_fiscais: notas,
+      modalidade: modalidade || undefined,
+      // Zero (e não undefined) para que apagar o valor também apague o que já estava gravado.
+      valor_kit: Number(valorKit) > 0 ? Number(valorKit) : 0,
+      valor_servico: Number(valorServico) > 0 ? Number(valorServico) : 0,
+      execucao: execucao || undefined,
+      custos_previstos: custosPrev,
     };
 
     dbService.saveProjeto(novoOuAtualizado);
     setModalAberto(false);
+  };
+
+  const adicionarCustoPrevisto = () => {
+    const novo = { categoria: cpCategoria, valor: Number(cpValor) || 0, terceiro_nome: cpTerceiro };
+    const erro = validarCustoPrevisto(novo);
+    if (erro) {
+      setCpErro(erro);
+      return;
+    }
+    setCustosPrev([...custosPrev, { id: 'cp-' + Date.now(), categoria: cpCategoria, valor: novo.valor, descricao: cpDescricao.trim() || undefined, terceiro_nome: cpCategoria === 'mao_obra_terceirizada' ? cpTerceiro.trim() : undefined }]);
+    setCpValor('');
+    setCpDescricao('');
+    setCpTerceiro('');
+    setCpErro('');
   };
 
   const adicionarNota = () => {
@@ -346,6 +392,8 @@ export const Projetos: React.FC = () => {
             </div>
           </div>
 
+          <AnaliseMargemProjeto projeto={fichaAtiva.projeto} lancamentos={fichaAtiva.lancamentos} params={dbService.getParametrosMargem()} formatarValor={formatarValor} />
+
           {/* Notas fiscais do projeto (Parte 29) */}
           {(() => {
             const nfs = fichaAtiva.projeto.notas_fiscais || [];
@@ -525,6 +573,8 @@ export const Projetos: React.FC = () => {
               </p>
             </div>
           </div>
+
+          <CarteiraProjetos projetos={projetos} isAdmin={isAdmin} formatarValor={formatarValor} />
 
           {/* Filtros e Busca */}
           <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -792,6 +842,64 @@ export const Projetos: React.FC = () => {
                 onChange={(e) => setDataPrevisaoFim(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#003064] focus:outline-none"
               />
+            </div>
+          </div>
+
+          {/* Modalidade, execução e custos previstos (Parte 38) */}
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+            <p className="text-xs font-semibold text-slate-700">Venda, execução e custos previstos</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Modalidade</label>
+                <select required value={modalidade} onChange={(e) => setModalidade(e.target.value as ModalidadeProjeto | '')} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                  <option value="">Escolha…</option>
+                  {(Object.keys(ROTULO_MODALIDADE) as ModalidadeProjeto[]).map((m) => <option key={m} value={m}>{ROTULO_MODALIDADE[m]}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Quem executa</label>
+                <select required value={execucao} onChange={(e) => setExecucao(e.target.value as ExecucaoProjeto | '')} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                  <option value="">Escolha…</option>
+                  {(Object.keys(ROTULO_EXECUCAO) as ExecucaoProjeto[]).map((x) => <option key={x} value={x}>{ROTULO_EXECUCAO[x]}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Valor do kit (R$)</label>
+                <input type="number" step="0.01" min="0" value={valorKit} onChange={(e) => setValorKit(e.target.value)} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Valor do serviço (R$){modalidade === 'financiado' ? ' — é o que a MT Solar recebe' : ''}</label>
+                <input type="number" step="0.01" min="0" value={valorServico} onChange={(e) => setValorServico(e.target.value)} className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded-lg" />
+              </div>
+            </div>
+            {modalidade === 'financiado' && (
+              <p className="text-[11px] text-slate-500">Em projeto financiado a distribuidora cobra o kit direto do cliente. A MT Solar só recebe e emite nota do serviço. O valor total contratado acima continua sendo o do sistema completo.</p>
+            )}
+
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold text-slate-600">Custos previstos</p>
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
+                <select value={cpCategoria} onChange={(e) => setCpCategoria(e.target.value as CategoriaCustoProjeto)} className="sm:col-span-2 px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                  {CATEGORIAS_CUSTO_PROJETO.map((c) => <option key={c} value={c}>{ROTULO_CATEGORIA_CUSTO[c]}</option>)}
+                </select>
+                <input type="number" step="0.01" min="0" value={cpValor} onChange={(e) => setCpValor(e.target.value)} placeholder="Valor R$" className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg" />
+                {cpCategoria === 'mao_obra_terceirizada' ? (
+                  <input type="text" value={cpTerceiro} onChange={(e) => setCpTerceiro(e.target.value)} placeholder="Quem executa" className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg" />
+                ) : (
+                  <input type="text" value={cpDescricao} onChange={(e) => setCpDescricao(e.target.value)} placeholder="Detalhe (opcional)" className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg" />
+                )}
+                <button type="button" onClick={adicionarCustoPrevisto} className="sm:col-span-2 px-2 py-1.5 text-xs font-semibold bg-[#003064] text-white rounded-lg">+ Adicionar custo</button>
+              </div>
+              {cpErro && <p className="text-[11px] text-red-600">{cpErro}</p>}
+              {custosPrev.map((c) => (
+                <div key={c.id} className="flex items-center justify-between text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+                  <span>{ROTULO_CATEGORIA_CUSTO[c.categoria]}{c.terceiro_nome ? ` • ${c.terceiro_nome}` : ''}{c.descricao ? ` • ${c.descricao}` : ''}</span>
+                  <span className="flex items-center gap-3">
+                    <span className="font-num font-bold">{formatarMoeda(c.valor)}</span>
+                    <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => setCustosPrev(custosPrev.filter((x) => x.id !== c.id))}><Trash2 className="w-3.5 h-3.5" /></button>
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
 
