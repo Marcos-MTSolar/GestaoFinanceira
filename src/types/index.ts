@@ -531,6 +531,72 @@ export interface OcorrenciaFuncionario {
 export type TipoDescontoRecorrente = 'percentual' | 'fixo' | 'inss_clt' | 'inss_prolabore';
 export interface DescontoRecorrente { id: string; nome: string; tipo: TipoDescontoRecorrente; valor: number; base: 'salario_base' | 'bruto'; ativo: boolean; }
 
+/** Uma linha do espelho de ponto (Parte 32). Horários em HH:MM; '-' do relatório vira undefined. */
+export interface DiaPonto {
+  data: string; // YYYY-MM-DD
+  semana: string; // Seg, Ter...
+  entrada?: string;
+  saida_almoco?: string;
+  retorno_almoco?: string;
+  saida?: string;
+  total_horas?: number; // total do relatório, em horas decimais
+  tipo_dia: string; // texto do relatório: Normal, H.Extra 50%, Feriado...
+  observacoes: string;
+}
+
+export interface AjustePonto {
+  numero: string;
+  data: string; // YYYY-MM-DD
+  batida: string;
+  horario_original: string;
+  horario_solicitado: string;
+  situacao: string; // Aprovado, Reprovado, Pendente...
+  texto: string;
+}
+
+/** Decisão do RH/contabilidade sobre as horas de um período (Parte 32). */
+export interface DecisaoBancoHoras {
+  base: 'relatorio' | 'calculado';
+  saldo_anterior_min: number;
+  saldo_periodo_min: number;
+  /** minutos pagos como hora extra 50% / 100% (saem do banco) */
+  pagar_he50_min: number;
+  pagar_he100_min: number;
+  valor_hora: number;
+  valor_total: number;
+  /** saldo depois da decisão: vira o saldo anterior do mês seguinte */
+  saldo_final_min: number;
+  lancamento_folha_id?: string;
+  decidido_por: string;
+  decidido_em: string;
+  observacoes?: string;
+}
+
+export interface PeriodoPonto {
+  id: string; // AAAA-MM
+  competencia: string; // MM/AAAA
+  inicio: string;
+  fim: string;
+  importado_em: string;
+  importado_por?: string;
+  nome_arquivo?: string;
+  expediente: { entrada: string; almoco_inicio: string; almoco_fim: string; saida: string };
+  dias: DiaPonto[];
+  /** Resumo impresso no relatório, em minutos (positivo = crédito, negativo = débito). */
+  resumo_relatorio: {
+    he50_min: number;
+    he100_min: number;
+    faltas_min: number; // sempre <= 0
+    dias_abonados: number;
+    saldo_periodo_min: number;
+    saldo_anterior_min: number;
+    saldo_acumulado_min: number;
+    total_trabalhado_min: number;
+  };
+  ajustes: AjustePonto[];
+  decisao?: DecisaoBancoHoras;
+}
+
 export interface Funcionario {
   id: string;
   // 1. Dados Pessoais
@@ -587,6 +653,8 @@ export interface Funcionario {
   ocorrencias?: OcorrenciaFuncionario[];
   pagamento_quinzenal?: { dia_1: number; dia_2: number; modo: 'percentual' | 'fixo'; valor_1: number; valor_2: number | null };
   descontos_recorrentes?: DescontoRecorrente[];
+  /** Espelhos de ponto importados, um por mês (Parte 32). */
+  registros_ponto?: PeriodoPonto[];
   /** Benefícios por dia trabalhado (Parte 27): somados ao custo no lugar de VT/alimentação fixos. */
   vt_valor_passagem?: number;
   vt_passagens_por_dia?: number;

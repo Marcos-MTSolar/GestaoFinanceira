@@ -37,7 +37,8 @@
     "test:28": "tsx scripts/test_parte_28.ts",
     "test:29": "tsx scripts/test_parte_29.ts",
     "test:30": "tsx scripts/test_parte_30.ts",
-    "test:31": "tsx scripts/test_parte_31.ts"
+    "test:31": "tsx scripts/test_parte_31.ts",
+    "test:32": "tsx scripts/test_parte_32.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

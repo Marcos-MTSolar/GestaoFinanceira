@@ -51,6 +51,7 @@ import {
   ConfiguracoesEmpresa,
   ResumoSaldoConta,
   Funcionario,
+  PeriodoPonto,
   LancamentoFolha,
   OcorrenciaFuncionario,
   RegistroAuditoria,
@@ -93,6 +94,7 @@ import {
 } from '../utils/categorias';
 import { calcularDescontosRecorrentes } from '../utils/descontos';
 import { calcularBeneficiosPorDia } from '../utils/folha/diasUteis';
+import { avaliarDecisaoHoras, montarDecisao, formatarSaldoHoras, type EntradaDecisao } from '../utils/ponto/bancoHoras';
 import { CONFIG_QUINZENAL_PADRAO, dataDoDiaNaCompetencia, dividirQuinzenas } from '../utils/quinzena';
 import { montarBalanco, ItemManualBalanco } from '../utils/balanco';
 import { gerarAssinaturaFraca } from '../utils/extrato/assinatura';
@@ -1373,6 +1375,101 @@ export const dbService = {
       }
     }
     return lista;
+  },
+
+  // ===== Banco de horas / espelho de ponto (Parte 32) =====
+  // O ponto fica no documento do funcionário (registros_ponto); hora extra paga vira lançamento da folha.
+
+  /** Guarda (ou substitui) o espelho de um mês. Uma decisão já registrada é preservada. */
+  salvarPeriodoPonto(funcionarioId: string, periodo: PeriodoPonto): { sucesso: boolean; mensagem: string } {
+    const func = this.getFuncionarioById(funcionarioId);
+    if (!func) return { sucesso: false, mensagem: 'Funcionário não encontrado.' };
+    const atuais = func.registros_ponto || [];
+    const existente = atuais.find((p) => p.id === periodo.id);
+    const novo: PeriodoPonto = { ...periodo, decisao: existente?.decisao };
+    const lista = [...atuais.filter((p) => p.id !== periodo.id), novo].sort((a, b) => a.id.localeCompare(b.id));
+    this.saveFuncionario({ ...func, registros_ponto: lista });
+    this.registrarAlteracao('funcionarios', existente ? 'edicao' : 'criacao', `Espelho de ponto ${periodo.competencia} importado: ${func.nome}`, `Arquivo: ${periodo.nome_arquivo || '-'}`);
+    return { sucesso: true, mensagem: existente ? 'Espelho substituído (a decisão do RH foi mantida).' : 'Espelho importado.' };
+  },
+
+  /** Saldo com que o mês entra: saldo final da decisão do mês anterior, quando existe. */
+  saldoInicialBancoHoras(funcionarioId: string, periodoId: string): { minutos: number; origem: 'decisao_anterior' | 'relatorio' } | null {
+    const func = this.getFuncionarioById(funcionarioId);
+    const lista = (func?.registros_ponto || []).slice().sort((a, b) => a.id.localeCompare(b.id));
+    const atual = lista.find((p) => p.id === periodoId);
+    if (!atual) return null;
+    const anterior = lista.filter((p) => p.id < periodoId).pop();
+    if (anterior?.decisao) return { minutos: anterior.decisao.saldo_final_min, origem: 'decisao_anterior' };
+    return { minutos: atual.resumo_relatorio.saldo_anterior_min, origem: 'relatorio' };
+  },
+
+  /** Registra a decisão do RH/contabilidade. Horas pagas viram um provento "hora_extra" pendente na folha. */
+  decidirBancoHoras(params: {
+    funcionarioId: string;
+    periodoId: string;
+    entrada: EntradaDecisao;
+    quem: string;
+    observacoes?: string;
+    competenciaPagamento: string; // MM/AAAA
+    dataPrevista: string; // YYYY-MM-DD
+    contaId: string;
+  }): { sucesso: boolean; mensagem: string } {
+    const func = this.getFuncionarioById(params.funcionarioId);
+    if (!func) return { sucesso: false, mensagem: 'Funcionário não encontrado.' };
+    const periodo = (func.registros_ponto || []).find((p) => p.id === params.periodoId);
+    if (!periodo) return { sucesso: false, mensagem: 'Espelho de ponto não encontrado.' };
+    const av = avaliarDecisaoHoras(params.entrada);
+    if (av.erro) return { sucesso: false, mensagem: av.erro };
+
+    const idFolha = `he-ponto-${func.id}-${periodo.id}`;
+    const existente = cacheLancamentosFolha.find((l) => l.id === idFolha);
+    if (existente && existente.status === 'pago') {
+      return { sucesso: false, mensagem: 'A hora extra desta decisão já foi paga na folha. Estorne o pagamento antes de mudar a decisão.' };
+    }
+    const pagarMin = params.entrada.pagarHe50Min + params.entrada.pagarHe100Min;
+    let lancId: string | undefined;
+    if (pagarMin > 0 && av.valorTotal > 0) {
+      lancId = idFolha;
+      this.saveLancamentoFolha({
+        id: idFolha,
+        funcionario_id: func.id,
+        tipo: 'hora_extra',
+        descricao: `Horas extras do banco de horas ${periodo.competencia} (${formatarSaldoHoras(params.entrada.pagarHe50Min)} a 50% e ${formatarSaldoHoras(params.entrada.pagarHe100Min)} a 100%)`,
+        competencia: params.competenciaPagamento,
+        valor: av.valorTotal,
+        tipo_operacao: 'provento',
+        data_prevista: params.dataPrevista,
+        data_pagamento: null,
+        status: 'pendente',
+        conta_id: params.contaId,
+        observacoes: params.observacoes,
+        criado_em: existente?.criado_em || new Date().toISOString(),
+      });
+    } else if (existente) {
+      this.saveLancamentoFolha({ ...existente, status: 'cancelado' });
+    }
+    const decisao = montarDecisao(params.entrada, params.quem, params.observacoes, lancId);
+    const registros = (func.registros_ponto || []).map((p) => (p.id === periodo.id ? { ...p, decisao } : p));
+    this.saveFuncionario({ ...func, registros_ponto: registros });
+    this.registrarAlteracao('funcionarios', 'edicao', `Banco de horas ${periodo.competencia} decidido: ${func.nome}`, pagarMin > 0 ? `Pagar ${formatarSaldoHoras(pagarMin)} como hora extra` : 'Compensar no banco de horas');
+    return { sucesso: true, mensagem: pagarMin > 0 ? 'Decisão registrada. A hora extra foi para a folha como pendente.' : 'Decisão registrada: horas mantidas no banco.' };
+  },
+
+  /** Remove a decisão (e cancela a hora extra pendente na folha, se houver). */
+  desfazerDecisaoBancoHoras(funcionarioId: string, periodoId: string): { sucesso: boolean; mensagem: string } {
+    const func = this.getFuncionarioById(funcionarioId);
+    const periodo = (func?.registros_ponto || []).find((p) => p.id === periodoId);
+    if (!func || !periodo?.decisao) return { sucesso: false, mensagem: 'Não há decisão para desfazer.' };
+    if (periodo.decisao.lancamento_folha_id) {
+      const l = cacheLancamentosFolha.find((x) => x.id === periodo.decisao!.lancamento_folha_id);
+      if (l && l.status === 'pago') return { sucesso: false, mensagem: 'A hora extra já foi paga na folha. Estorne o pagamento antes.' };
+      if (l) this.saveLancamentoFolha({ ...l, status: 'cancelado' });
+    }
+    const registros = (func.registros_ponto || []).map((p) => (p.id === periodoId ? { ...p, decisao: undefined } : p));
+    this.saveFuncionario({ ...func, registros_ponto: registros });
+    this.registrarAlteracao('funcionarios', 'edicao', `Decisão do banco de horas ${periodo.competencia} desfeita: ${func.nome}`);
+    return { sucesso: true, mensagem: 'Decisão desfeita.' };
   },
 
   saveLancamentoFolha(lancamento: LancamentoFolha): LancamentoFolha {

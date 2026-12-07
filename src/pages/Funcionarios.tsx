@@ -7,6 +7,7 @@ import { exportarFolhaCSV } from '../utils/csvExporter';
 import { dividirQuinzenas, dataDoDiaNaCompetencia, ConfigQuinzenal, CONFIG_QUINZENAL_PADRAO } from '../utils/quinzena';
 import { calcularDescontosRecorrentes } from '../utils/descontos';
 import { calcularBeneficiosPorDia } from '../utils/folha/diasUteis';
+import { BancoHorasPanel } from '../components/BancoHorasPanel';
 import type { TipoDescontoRecorrente } from '../types';
 import {
   Funcionario,
@@ -132,7 +133,7 @@ export const Funcionarios: React.FC = () => {
   const [contas, setContas] = useState<ContaBancaria[]>([]);
 
   // Abas superiores da página: 'colaboradores' | 'folha_mes'
-  const [abaPrincipal, setAbaPrincipal] = useState<'colaboradores' | 'folha_mes'>('colaboradores');
+  const [abaPrincipal, setAbaPrincipal] = useState<'colaboradores' | 'folha_mes' | 'banco_horas'>('colaboradores');
 
   // Filtros da lista
   const [busca, setBusca] = useState('');
@@ -730,7 +731,20 @@ export const Funcionarios: React.FC = () => {
           <Receipt className="w-4 h-4" />
           <span>Folha de Pagamento ({competenciaAtiva})</span>
         </button>
+
+        <button
+          onClick={() => setAbaPrincipal('banco_horas')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            abaPrincipal === 'banco_horas'
+              ? 'bg-[#003064] text-white shadow-2xs'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <span>Horas e Banco de Horas</span>
+        </button>
       </div>
+
+      {abaPrincipal === 'banco_horas' && <BancoHorasPanel />}
 
       {/* ABA 1: LISTA DE COLABORADORES */}
       {abaPrincipal === 'colaboradores' && (
@@ -2433,6 +2447,7 @@ const FormularioCadastroFuncionarioModal: React.FC<FormularioCadastroProps> = ({
 
       observacoes: observacoes.trim(),
       ocorrencias: funcionarioParaEditar?.ocorrencias || [],
+      ...(funcionarioParaEditar?.registros_ponto ? { registros_ponto: funcionarioParaEditar.registros_ponto } : {}),
       ...((descontosRec.length > 0 || (funcionarioParaEditar && funcionarioParaEditar.descontos_recorrentes && funcionarioParaEditar.descontos_recorrentes.length > 0))
         ? { descontos_recorrentes: descontosRec }
         : {}),
