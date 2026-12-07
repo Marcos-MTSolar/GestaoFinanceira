@@ -319,6 +319,18 @@ export function sugerirRetiradas(lancamentos: Lancamento[], socios: SocioEmpresa
   });
 }
 
+/** Pró-labore (bruto) que o sócio tem cadastrado em Funcionários, ou null se não houver. */
+export function prolaboreCadastrado(socioNome: string, socios: SocioEmpresa[], funcionarios: Funcionario[]): number | null {
+  const socio = socios.find((x) => x.nome === socioNome);
+  if (!socio) return null;
+  for (const f of funcionarios) {
+    if (f.tipo_contrato !== 'prolabore') continue;
+    const c = casarSocio(f.nome, [socio]);
+    if (c?.confianca === 'alta' && f.salario_base > 0) return r2(f.salario_base);
+  }
+  return null;
+}
+
 export interface ParamsRetirada {
   socioNome: string;
   natureza: NaturezaRetirada | '';

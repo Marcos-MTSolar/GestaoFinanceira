@@ -12,6 +12,7 @@ import {
   montarInformeSocio,
   resumirRetiradas,
   sugerirRetiradas,
+  prolaboreCadastrado,
 } from '../utils/retiradasSocios';
 import type { FormaPagamento, NaturezaRetirada } from '../types';
 
@@ -97,9 +98,24 @@ export const Socios: React.FC = () => {
     return [...anos].filter((a) => a > 2000).sort((a, b) => b - a);
   }, [lancamentos]);
 
+  const textoValor = (n: number) => n.toFixed(2).replace('.', ',');
+  /** Pró-labore: o valor vem do cadastro em Funcionários. Ao sair do pró-labore, limpa só o que foi preenchido sozinho. */
+  const ajustarForm = (mudanca: Partial<FormRetirada>): FormRetirada => {
+    const novo = { ...form, ...mudanca };
+    const antes = form.natureza === 'prolabore' ? prolaboreCadastrado(form.socioNome, socios, funcionarios) : null;
+    const depois = novo.natureza === 'prolabore' ? prolaboreCadastrado(novo.socioNome, socios, funcionarios) : null;
+    const vazioOuAuto = !novo.valor.trim() || (antes !== null && lerValor(novo.valor) === antes);
+    if (vazioOuAuto) novo.valor = depois !== null ? textoValor(depois) : '';
+    return novo;
+  };
+
   const abrirModal = () => {
     setErro('');
-    setForm((f) => ({ ...f, socioNome: f.socioNome || socios[0]?.nome || '', contaId: f.contaId || contas.find((c) => c.ativa)?.id || '', data: hojeIso(), valor: '' }));
+    const socioNome = form.socioNome || socios[0]?.nome || '';
+    const temProlabore = prolaboreCadastrado(socioNome, socios, funcionarios) !== null;
+    const natureza = temProlabore ? 'prolabore' : form.natureza;
+    const valor = natureza === 'prolabore' ? textoValor(prolaboreCadastrado(socioNome, socios, funcionarios) ?? 0) : '';
+    setForm((f) => ({ ...f, socioNome, natureza, valor: valor === '0,00' ? '' : valor, contaId: f.contaId || contas.find((c) => c.ativa)?.id || '', data: hojeIso() }));
     setModalAberto(true);
   };
 
@@ -344,17 +360,20 @@ export const Socios: React.FC = () => {
         <div className="space-y-3 text-sm">
           <div className="grid grid-cols-2 gap-3">
             <label className="block">Sócio
-              <select value={form.socioNome} onChange={(e) => setForm({ ...form, socioNome: e.target.value })} className="mt-1 w-full rounded border border-slate-300 px-2 py-2">
+              <select value={form.socioNome} onChange={(e) => setForm(ajustarForm({ socioNome: e.target.value }))} className="mt-1 w-full rounded border border-slate-300 px-2 py-2">
                 {socios.map((s) => <option key={s.nome} value={s.nome}>{s.nome}</option>)}
               </select>
             </label>
             <label className="block">Tipo
-              <select value={form.natureza} onChange={(e) => setForm({ ...form, natureza: e.target.value as NaturezaRetirada })} className="mt-1 w-full rounded border border-slate-300 px-2 py-2">
+              <select value={form.natureza} onChange={(e) => setForm(ajustarForm({ natureza: e.target.value as NaturezaRetirada }))} className="mt-1 w-full rounded border border-slate-300 px-2 py-2">
                 {NATUREZAS_RETIRADA.map((n) => <option key={n} value={n}>{ROTULO_RETIRADA[n]}</option>)}
               </select>
             </label>
             <label className="block">Valor (R$)
               <input value={form.valor} onChange={(e) => setForm({ ...form, valor: e.target.value })} inputMode="decimal" className="mt-1 w-full rounded border border-slate-300 px-2 py-2" />
+              {form.natureza === 'prolabore' && prolaboreCadastrado(form.socioNome, socios, funcionarios) !== null && (
+                <span className="mt-1 block text-xs text-slate-500">Pró-labore bruto cadastrado em Funcionários. O INSS do sócio (11%) é descontado desse valor.</span>
+              )}
             </label>
             <label className="block">Data
               <input type="date" value={form.data} onChange={(e) => setForm({ ...form, data: e.target.value })} className="mt-1 w-full rounded border border-slate-300 px-2 py-2" />

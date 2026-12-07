@@ -1,6 +1,6 @@
 // Parte 41: pagamentos a sócios lidos pela descrição (retirada, outro motivo ou sem descrição).
 import type { Funcionario, Lancamento, SocioEmpresa } from '../src/types';
-import { classificarMotivoRepasse, sugerirRetiradas } from '../src/utils/retiradasSocios';
+import { classificarMotivoRepasse, prolaboreCadastrado, sugerirRetiradas } from '../src/utils/retiradasSocios';
 
 let passou = 0;
 let falhou = 0;
@@ -81,6 +81,17 @@ igual(r.filter((c) => c.motivo === 'outro_motivo').length, 2, 'duas de outro mot
 igual(r[0].motivo, 'retirada', 'ordem: retirada primeiro');
 igual(r[1].motivo, 'sem_descricao', 'ordem: sem descrição depois');
 igual(r[0].socio.nome.startsWith('Marcos Aurelio'), true, 'sócio certo na retirada');
+
+// Pró-labore cadastrado em Funcionários vem preenchido no formulário
+const fp = [
+  { id: 'p1', nome: 'MARCOS AURÉLIO SILVA DO NASCIMENTO', tipo_contrato: 'prolabore', salario_base: 3242 },
+  { id: 'p2', nome: 'TIAGO HENRIQUE PEREIRA DOS SANTOS', tipo_contrato: 'prolabore', salario_base: 3242 },
+  { id: 'f1', nome: 'Marcos Douglas Oliveira de Lima', tipo_contrato: 'CLT', salario_base: 1621 },
+] as unknown as Funcionario[];
+igual(prolaboreCadastrado(socios[0].nome, socios, fp), 3242, 'pró-labore do Marcos Aurélio');
+igual(prolaboreCadastrado(socios[1].nome, socios, fp), 3242, 'pró-labore do Tiago');
+igual(prolaboreCadastrado(socios[0].nome, socios, [fp[2]]), null, 'funcionário homônimo CLT não conta');
+igual(prolaboreCadastrado('Fulano', socios, fp), null, 'sócio que não existe');
 
 console.log(`\nResultado: ${passou} passaram, ${falhou} falharam`);
 if (falhou > 0) process.exit(1);
