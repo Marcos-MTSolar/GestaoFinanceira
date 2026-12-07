@@ -12,7 +12,8 @@ import {
   BookOpen,
   Settings,
   X,
-  Sparkles
+  Sparkles,
+  CalendarClock
 } from 'lucide-react';
 
 export type PaginaId =
@@ -22,6 +23,7 @@ export type PaginaId =
   | 'pagar'
   | 'receber'
   | 'funcionarios'
+  | 'custosfixos'
   | 'projetos'
   | 'relatorios'
   | 'cadastros'
@@ -55,6 +57,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'receber', label: 'Contas a Receber', icone: ArrowUpCircle },
     { id: 'projetos', label: 'Projetos', icone: SunMedium },
     { id: 'funcionarios', label: 'Funcionários', icone: Users },
+    { id: 'custosfixos', label: 'Custos Fixos', icone: CalendarClock },
     { id: 'relatorios', label: 'Relatórios', icone: BarChart3 },
     { id: 'cadastros', label: 'Cadastros', icone: BookOpen },
     { id: 'configuracoes', label: 'Configurações', icone: Settings },

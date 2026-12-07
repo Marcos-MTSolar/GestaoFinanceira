@@ -49,6 +49,7 @@ import {
   RecorrenciaLancamento,
   UsuarioAutorizado,
   ConfiguracoesEmpresa,
+  CustoFixo,
   ResumoSaldoConta,
   Funcionario,
   PeriodoPonto,
@@ -122,6 +123,7 @@ import {
 } from '../utils/extrato/saldoInicialHelper';
 import { verificarAgendamentos } from '../utils/extrato/verificarAgendamentos';
 import { obterHojeISO } from '../utils/formatters';
+import { custosFixosPadrao } from '../utils/custosFixos';
 
 // Nomes das coleções do Firestore
 const FIRESTORE_COLLECTIONS = {
@@ -1325,6 +1327,35 @@ export const dbService = {
 
   saveItensBalancoManual(itens: ItemManualBalanco[]): void {
     this.saveConfiguracoes({ ...this.getConfiguracoes(), balanco_manual: itens });
+  },
+
+  // Custos fixos mensais (Parte 33). Ficam dentro do documento configuracoes/empresa; sem coleção nova.
+  /** Lista efetiva: a gravada ou, se nunca foi gravada, a sugestão inicial (aluguéis, internet e contabilidade). */
+  getCustosFixos(): CustoFixo[] {
+    const gravados = cacheConfiguracoes?.custos_fixos;
+    return gravados ?? custosFixosPadrao(this.getContasBancarias());
+  },
+
+  /** Verdadeiro quando a lista já foi gravada no Firestore (mesmo que vazia). */
+  custosFixosGravados(): boolean {
+    return Array.isArray(cacheConfiguracoes?.custos_fixos);
+  },
+
+  /** Grava a lista de custos fixos. Só roda depois do carregamento e para administrador. */
+  saveCustosFixos(lista: CustoFixo[]): boolean {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
+    this.saveConfiguracoes({ ...this.getConfiguracoes(), custos_fixos: lista });
+    return true;
+  },
+
+  /**
+   * Grava a sugestão inicial uma única vez, quando o documento de configurações existe e ainda não tem a lista.
+   * Não altera nada se a lista já foi gravada, nem quando o documento ainda não existe.
+   */
+  garantirCustosFixosPadrao(): boolean {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
+    if (!cacheConfiguracoes || Array.isArray(cacheConfiguracoes.custos_fixos)) return false;
+    return this.saveCustosFixos(custosFixosPadrao(this.getContasBancarias()));
   },
 
   // Funcionários

@@ -464,6 +464,23 @@ export interface ConfiguracoesEmpresa {
   feriados_extras?: FeriadoCalendario[];
   /** Maquinetas de cartão e a conta bancária de cada uma (Parte 30). */
   maquinetas?: Maquineta[];
+  /** Custos fixos mensais cadastrados à mão (aluguéis, internet, contabilidade etc.) (Parte 33). */
+  custos_fixos?: CustoFixo[];
+}
+
+/** Custo que a empresa paga todo mês, cadastrado manualmente (Parte 33). A folha entra automática, fora desta lista. */
+export interface CustoFixo {
+  id: string;
+  descricao: string;
+  categoria: string;
+  valor: number;
+  /** Dia do mês do vencimento (1 a 31). Em meses curtos vale o último dia. */
+  dia_vencimento: number;
+  forma_pagamento?: FormaPagamento;
+  conta_id?: string;
+  favorecido?: string;
+  observacao?: string;
+  ativo: boolean;
 }
 
 export interface ResumoSaldoConta {
