@@ -2076,6 +2076,23 @@ pm run build:** Sucesso absoluto (dist gerado em 1.83s).
 - **Em aberto:** Tininho (Pix de R$ 4.250 em 23/10 e R$ 100 em 01/12 para Tiago Henrique Pereira dos Santos, classificados como "pagamento de tininho") e terceirizados Cozinne (Agleson) e Fabiolo (R$ 3.000 e R$ 3.800 em 07/12, ainda não importados do Sicoob) não foram cadastrados como fixo: valores variam; aguardam confirmação. Pronampe de dezembro (parcela 9) entrou só em parte (R$ 612,02). Há um acordo de dívida em atraso (AC.262415586, R$ 1.669,43 em 28/09) ligado ao Mobi.
 - **Lembrete agendado:** segunda 14/12/2026 às 8:30 (Fortaleza) para preencher os projetos.
 
+### PARTE 40 – Leitura da mensagem do Pix e sócios das retiradas
+- **Data e Hora:** 07/12/2026
+- **Objetivo:** Corrigir a importação que ignorava a mensagem digitada no Pix (ex.: "servico terceirizado" virava Combustivel) e as sugestões de retirada que confundiam funcionário homônimo com sócio.
+- **Causa:** o histórico casava pelo CPF mascarado do Sicoob (só 6 dígitos centrais, que coincidem entre pessoas diferentes) e vencia a mensagem; o texto da mensagem nunca era comparado com o nome das categorias.
+- **O que mudou:** (1) novo `src/utils/extrato/mensagemPix.ts` separa nome e mensagem do detalhe do Sicoob (campos novos `nomeContraparte` e `mensagemLimpa`; a assinatura anti-duplicata não muda). (2) `sugerirCategoria`: a mensagem que contém todas as palavras do nome de uma categoria da mesma natureza vira sugestão ("Sugerida (mensagem)"); empate ou categoria vaga (despesa, não lembro etc.) não sugere. (3) Histórico: CPF mascarado só vale junto com o nome; histórico só pelo nome (Santander) exige 2 ou mais lançamentos e 80% de concordância, ignorando categorias genéricas; a Revisão de categorias (Parte 39) não usa esse critério. (4) Retiradas: sócios são apenas Marcos Aurélio Silva do Nascimento e Tiago Henrique Pereira dos Santos; primeiro nome sozinho só vale com marcador de posse ("despesas de Marcos", "pessoal") e sem funcionário homônimo (Marcos Douglas é funcionário, não sócio).
+- **Santander:** o OFX e o Excel não trazem mensagem, só o nome truncado; nele a melhoria vem do histórico pelo nome.
+- **Arquivos:** `src/utils/extrato/mensagemPix.ts`, `tipos.ts`, `parsers/sicoobPdf.ts`, `sugerirCategoria.ts`, `src/utils/revisaoCategorias.ts`, `src/utils/retiradasSocios.ts`.
+- **Testes:** `npm run test:40` (28), `test:36` (69), `test:39` (43); regressão 22a, 24a a 24e, 27 a 29, 31 a 35, 37, 38 e isolamento passam. `test:16e` já falhava antes (4 asserções sobre a descrição do Pix na importação).
+- **Conferido no PDF real do Sicoob (01 a 07/12):** Fabiolo e Cozinne "servico terceirizado" sugerem "serviço terceirizado"; "almoco da equipe" e "almoco equipe" sugerem "almoço da equipe". Sem mensagem digitada, não há sugestão.
+- **Não testado:** gravação real de uma importação com a regra nova em produção (o usuário vai arrastar o PDF do Sicoob).
+
+### ADENDO 07/12/2026 (noite 2) – Respostas do usuário
+- Sócios: Marcos Aurélio Silva do Nascimento e Tiago Henrique Pereira dos Santos. Marcos Douglas Oliveira de Lima NÃO é sócio.
+- Terceirizados (Cozinne/Agleson, Fabiolo, Tininho) variam com a demanda e NÃO são custo fixo. O Pix de Tiago para Tininho é repasse a terceirizado, não retirada.
+- Item de 28/09 é desconto por atraso, não acordo, e não é custo fixo.
+- Pronampe: o desconto é maior que R$ 612 (a parcela só não foi debitada por falta de saldo naquela conta). Seguro do Mobi é da Tokio Marine, debitado no Sicoob; no extrato de 01 a 07/12 há "DÉB. CONV. SEGUROS" da Tokio (R$ 710,23) e da Liberty (R$ 295,30), então falta confirmar qual é o do Mobi (o usuário citou R$ 4xx para o Mobi e R$ 7xx para a Toro).
+
 PENDÊNCIAS CONHECIDAS (07/12/2026)
 - **Extratos antigos (lembrete):** os lançamentos de meses anteriores a 07/09/2026 vieram só do Excel do Santander, sem nomes. Baixar no internet banking os extratos detalhados (OFX ou PDF) do Santander de jan a set/2026, do Sicoob de 20 a 30/11 e a lacuna do Santander de 17/10 a 18/11, e do Mercado Pago, para classificar em Cadastros > Revisar categorias.
 - **firestore.rules:** resolvido em 07/12/2026 (ver adendo acima). Falta só testar o cadastro de um veículo no app.
