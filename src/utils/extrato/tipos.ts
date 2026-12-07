@@ -34,6 +34,9 @@ export interface TransacaoExtrato {
   mensagemUsuario?: string;
   favorecido?: string;
   ehPropriaEmpresa?: boolean;
+  // Campos novos Parte 40 – nome e mensagem separados (só leitura; não entram na assinatura nem na descrição gravada)
+  nomeContraparte?: string;
+  mensagemLimpa?: string;
 }
 
 export interface LancamentoFuturoExtrato {

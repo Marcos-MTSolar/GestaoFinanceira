@@ -34,7 +34,15 @@ console.log('🧪 PARTE 36\n');
 // --- Casamento de nomes ---
 igual(casarSocio('PIX ENVIADO MARCOS ANTONIO', socios)?.socio.nome, 'Marcos Antonio da Silva', 'casa sócio por nome parcial');
 igual(casarSocio('PIX ENVIADO MARCOS ANTONIO', socios)?.confianca, 'alta', 'dois nomes = confiança alta');
-igual(casarSocio('pagamento marcos', socios)?.confianca, 'baixa', 'só o primeiro nome = confiança baixa');
+igual(casarSocio('pagamento marcos', socios), null, 'só o primeiro nome, sem "de marcos", não casa (pode ser outra pessoa)');
+igual(casarSocio('despesas de marcos', socios)?.confianca, 'baixa', 'primeiro nome como posse = confiança baixa');
+igual(casarSocio('Despesa pessoal de Marcos', socios)?.socio.nome, 'Marcos Antonio da Silva', 'despesa pessoal de marcos casa o sócio');
+// Parte 40: funcionário com o mesmo primeiro nome não é sócio
+const funcMarcos = [{ id: 'f9', nome: 'Marcos Douglas Oliveira de Lima', tipo_contrato: 'clt' }] as unknown as Funcionario[];
+igual(casarSocio('PIX ENVIADO MARCOS DOUGLAS OLIVEIRA D', socios, funcMarcos), null, 'Marcos Douglas (funcionário) não é o sócio Marcos');
+igual(casarSocio('Despesas de marcos', socios, funcMarcos)?.socio.nome, 'Marcos Antonio da Silva', 'posse de marcos continua valendo com funcionário homônimo cadastrado');
+igual(casarSocio('PIX ENVIADO MARCOS ANTONIO', socios, funcMarcos)?.confianca, 'alta', 'nome completo do sócio continua alta');
+igual(sugerirRetiradas([L({ descricao: 'Pix enviado Marcos Douglas Oliveira de Lima' }), L({ descricao: 'Pix enviado Tiago J de Almeida Silva' }), L({ descricao: 'Despesa pessoal de marcos' })], socios, funcMarcos).length, 1, 'só a despesa pessoal do sócio é sugerida');
 igual(casarSocio('MÁRCIO SOUZA', socios), null, 'nome diferente não casa');
 igual(casarSocio('', socios), null, 'texto vazio não casa');
 igual(casarSocio('Tiago de Lima', socios)?.socio.nome, 'Tiago Pereira Lima', 'ignora "de" e acentos/maiúsculas');
@@ -104,7 +112,7 @@ igual(compararLucrosComResultado(0, -400).excede, false, 'sem distribuição nã
 // --- Sugestões ---
 const sug = sugerirRetiradas([
   L({ id: 'a', descricao: 'PIX ENVIADO MARCOS ANTONIO' }),
-  L({ id: 'b', descricao: 'pagamento marcos' }),
+  L({ id: 'b', descricao: 'despesas de marcos' }),
   L({ id: 'c', descricao: 'Pró-labore Tiago Lima' }),
   L({ id: 'd', descricao: 'Compra de cabos' }),
   L({ id: 'e', descricao: 'PIX MARCOS ANTONIO', retirada_socio: { socio_nome: 'Marcos Antonio da Silva', natureza: 'lucros' } }),

@@ -148,6 +148,7 @@ export function revisarCategoriasGenericas(p: ParametrosRevisao): ResultadoRevis
       regrasUsuario: regras,
       contatos,
       historicoLancamentos: classificados.filter((x) => x.id !== l.id && x.tipo === l.tipo),
+      usarHistoricoPorNome: false,
     });
     const forte = r.origemSugestao === 'regra_usuario' || r.origemSugestao === 'contato' || r.origemSugestao === 'historico';
     if (forte && r.categoriaId && elegivel(r.categoriaId, l.tipo)) {

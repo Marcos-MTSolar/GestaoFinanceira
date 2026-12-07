@@ -12,6 +12,7 @@ import {
   normalizarDescricao
 } from '../tipos';
 import { extrairPrefixoDescricao } from '../assinatura';
+import { extrairNomeEMensagemPix } from '../mensagemPix';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Erro específico de conferência de saldo
@@ -427,6 +428,8 @@ export function parsearSicoobPdf(itens: ItemPdf[], opcoes?: OpcoesParserSicoob):
     mensagemUsuario?: string;
     favorecido?: string;
     ehPropriaEmpresa?: boolean;
+    nomeContraparte?: string;
+    mensagemLimpa?: string;
   }
 
   const entradasTransacoes: EntradaTransacao[] = [];
@@ -755,7 +758,9 @@ export function parsearSicoobPdf(itens: ItemPdf[], opcoes?: OpcoesParserSicoob):
       documentoMascarado,
       mensagemUsuario,
       favorecido,
-      ehPropriaEmpresa
+      ehPropriaEmpresa,
+      nomeContraparte: extrairNomeEMensagemPix(detalhesStr).nome,
+      mensagemLimpa: extrairNomeEMensagemPix(detalhesStr).mensagem
     });
   }
 
@@ -837,7 +842,9 @@ export function parsearSicoobPdf(itens: ItemPdf[], opcoes?: OpcoesParserSicoob):
       documentoMascarado: entrada.documentoMascarado,
       mensagemUsuario: entrada.mensagemUsuario,
       favorecido: entrada.favorecido,
-      ehPropriaEmpresa: entrada.ehPropriaEmpresa
+      ehPropriaEmpresa: entrada.ehPropriaEmpresa,
+      nomeContraparte: entrada.nomeContraparte,
+      mensagemLimpa: entrada.mensagemLimpa
     });
   }
 

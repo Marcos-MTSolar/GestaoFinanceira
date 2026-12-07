@@ -49,15 +49,35 @@ export interface CasamentoSocio {
   confianca: 'alta' | 'baixa';
 }
 
-/** Descobre de qual sócio é um nome ou texto livre. Só o primeiro nome gera confiança baixa. */
-export function casarSocio(texto: string, socios: SocioEmpresa[]): CasamentoSocio | null {
+/** Só o primeiro nome vale quando vem como posse: "despesas de marcos", "apartamento do tiago". Sem isso pode ser outra pessoa. */
+function primeiroNomeComoPosse(textoNorm: string, primeiro: string): boolean {
+  return new RegExp(`\\b(?:DE|DO|DA|PARA|P)\\s+${primeiro}\\b`).test(textoNorm) || /\bPESSOA(?:L|IS)\b/.test(textoNorm);
+}
+
+/**
+ * Descobre de qual sócio é um nome ou texto livre.
+ * Primeiro nome e mais um sobrenome = confiança alta. Só o primeiro nome = confiança baixa, e só se vier como posse
+ * ("despesas de marcos") e se o texto não for o nome completo de um funcionário (ex.: Marcos Douglas não é o sócio Marcos Aurélio).
+ */
+export function casarSocio(texto: string, socios: SocioEmpresa[], funcionarios: Funcionario[] = []): CasamentoSocio | null {
   const t = new Set(tokens(texto));
   if (t.size === 0) return null;
+  const textoNorm = normalizarNome(texto);
   let melhor: CasamentoSocio | null = null;
   for (const socio of socios) {
     const st = tokens(socio.nome);
     if (st.length === 0 || !t.has(st[0])) continue;
     const outros = st.slice(1).some((x) => t.has(x));
+    if (!outros) {
+      // Pode ser um funcionário com o mesmo primeiro nome (não é sócio).
+      const ehFuncionario = funcionarios.some((f) => {
+        if (f.tipo_contrato === 'prolabore') return false;
+        const ft = tokens(f.nome);
+        return ft.length > 1 && ft[0] === st[0] && ft.slice(1).some((x) => t.has(x) && !st.includes(x));
+      });
+      if (ehFuncionario) continue;
+      if (!primeiroNomeComoPosse(textoNorm, st[0])) continue;
+    }
     const c: CasamentoSocio = { socio, confianca: outros ? 'alta' : 'baixa' };
     if (!melhor || (c.confianca === 'alta' && melhor.confianca === 'baixa')) melhor = c;
   }
@@ -223,7 +243,7 @@ export function sugerirRetiradas(lancamentos: Lancamento[], socios: SocioEmpresa
     if (l.tipo !== 'despesa' || l.status !== 'pago' || l.origem === 'transferencia' || l.origem === 'folha') continue;
     if (identificarRetirada(l, socios, funcionarios)) continue;
     const texto = textoDoLancamento(l);
-    const c = casarSocio(texto, socios);
+    const c = casarSocio(texto, socios, funcionarios);
     if (!c) continue;
     const t = normalizarNome(texto);
     const sugestao: NaturezaRetirada | undefined = /PRO ?LABORE/.test(t) ? 'prolabore' : /ADIANT/.test(t) ? 'adiantamento_lucros' : /LUCRO/.test(t) ? 'lucros' : undefined;
