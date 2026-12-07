@@ -2065,9 +2065,14 @@ pm run build:** Sucesso absoluto (dist gerado em 1.83s).
 - **Arquivos:** `src/utils/revisaoCategorias.ts`, `src/components/RevisaoCategorias.tsx`, `src/pages/Cadastros.tsx`, `src/services/storage.ts` (`revisarCategoriasGenericas`, `aplicarRevisaoCategorias`, `desfazerRevisaoCategoria`), `scripts/test_parte_39.ts`.
 - **Testes:** `npm run test:39` (43).
 
+### ADENDO 07/12/2026 – Publicação das regras do Firebase e conferência dos extratos recentes
+- **Regras publicadas:** o Firestore publicado já liberava `importacoes` e `regras_importacao`, que o arquivo do repositório não tinha. O repositório agora espelha o publicado (funções `signedIn`, `mail`, `isAuthorized`, `isAdmin`) e inclui `ativos` (Parte 37). Publicado em 07/12/2026 com `firebase deploy --only firestore` (a primeira tentativa com `firestore:rules` não alterou nada) e conferido relendo as regras no Firebase. Sem regra final de negação padrão: coleção não declarada já é negada pelo próprio Firestore.
+- **Extratos de 07/12:** o OFX do Santander (08/09 a 07/12/2026, 301 transações) foi aberto na tela de importação: 289 duplicadas, 0 novas e 12 movimentos Contamax ignorados. Nada foi gravado. O OFX do Santander não traz nome nem mensagem em boa parte das linhas, então não resolve os lançamentos antigos sem nome. O PDF do Sicoob de 01 a 07/12 não foi reimportado (o de 06/12 já estava no app).
+- **Não testado:** gravação real na aba Veículos com a regra nova (precisa de um cadastro de teste por administrador).
+
 PENDÊNCIAS CONHECIDAS (07/12/2026)
 - **Extratos antigos (lembrete):** os lançamentos de meses anteriores a 07/09/2026 vieram só do Excel do Santander, sem nomes. Baixar no internet banking os extratos detalhados (OFX ou PDF) do Santander de jan a set/2026, do Sicoob de 20 a 30/11 e a lacuna do Santander de 17/10 a 18/11, e do Mercado Pago, para classificar em Cadastros > Revisar categorias.
-- **firestore.rules:** publicar a regra da coleção `ativos` (Parte 37). Conferir também se as coleções `regras_importacao` e `importacoes`, usadas pelo código, estão nas regras publicadas: elas não aparecem no arquivo do repositório.
+- **firestore.rules:** resolvido em 07/12/2026 (ver adendo acima). Falta só testar o cadastro de um veículo no app.
 - **Contador:** confirmar opção pelo Simples Nacional, tratamento fiscal da venda de bem de uso, pró-labore do Tiago (o contrato cita só um administrador) e se o lucro distribuído é isento pela escrituração.
 - **Projetos:** editar cada projeto existente e informar modalidade, quem executa e custos previstos; sem isso a margem não é calculada.
 - **Parte 26 – Simples Nacional:** tabelas dos Anexos I (4,00%/0; 7,30%/5.940; 9,50%/13.860; 10,70%/22.500; 14,30%/87.300; 19,00%/378.000) e III (6,00%/0; 11,20%/9.360; 13,50%/17.640; 16,00%/35.640; 21,00%/125.640; 33,00%/648.000) editáveis em Configurações; alíquota efetiva = (RBT12 x nominal - dedução) / RBT12; DAS = receita do mês x alíquota efetiva por anexo. Depende de: confirmação da opção pelo Simples e desde quando, histórico de RBT12 dos 12 meses anteriores, divisão comércio/serviço, regime de caixa ou competência, retenções de ISS/ICMS e Fator R.
