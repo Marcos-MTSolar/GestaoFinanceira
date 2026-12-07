@@ -6,6 +6,7 @@ import { formatarCpfCnpj, formatarTelefone, formatarMoeda, formatarDataBR } from
 import { Categoria, Contato, TipoContato, TipoLancamento, Lancamento } from '../types';
 import { chaveCategoria } from '../utils/categorias';
 import { Modal } from '../components/Modal';
+import { RevisaoCategorias } from '../components/RevisaoCategorias';
 import {
   BookOpen,
   Tag,
@@ -35,7 +36,7 @@ export const Cadastros: React.FC = () => {
   const { isAdmin } = useAuth();
   const { formatarValor } = usePrivacy();
 
-  const [abaAtiva, setAbaAtiva] = useState<'categorias' | 'contatos'>('categorias');
+  const [abaAtiva, setAbaAtiva] = useState<'categorias' | 'contatos' | 'revisao'>('categorias');
 
   // Categorias State
   const [categorias, setCategorias] = useState<Categoria[]>([]);
@@ -255,8 +256,22 @@ export const Cadastros: React.FC = () => {
             <Users2 className="w-4 h-4 text-[#1A4A85]" />
             <span>Clientes & Fornecedores ({contatos.length})</span>
           </button>
+
+          <button
+            onClick={() => setAbaAtiva('revisao')}
+            className={`px-4 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 cursor-pointer ${
+              abaAtiva === 'revisao'
+                ? 'bg-white text-[#003064] shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Tag className="w-4 h-4 text-emerald-600" />
+            <span>Revisar categorias</span>
+          </button>
         </div>
       </div>
+
+      {abaAtiva === 'revisao' && <RevisaoCategorias isAdmin={isAdmin} />}
 
       {/* CONTEÚDO DA ABA: CATEGORIAS */}
       {abaAtiva === 'categorias' && (

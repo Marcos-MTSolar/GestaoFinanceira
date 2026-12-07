@@ -131,6 +131,7 @@ import { obterHojeISO } from '../utils/formatters';
 import { custosFixosPadrao, montarLinhasFolhaFixa, resumirCustosFixos } from '../utils/custosFixos';
 import { MARGEM_MINIMA_PADRAO, type ParametrosMargem } from '../utils/projetosMargem';
 import { dadosCadastraisPadrao, VERSAO_DOCUMENTOS } from '../utils/dadosEmpresa';
+import { revisarCategoriasGenericas, type ResultadoRevisao } from '../utils/revisaoCategorias';
 import { ativoForaDoResultado, categoriaDoLancamentoAtivo, montarLancamentoAtivo, statusInicial, validarAtivo } from '../utils/ativos';
 import { CATEGORIA_RETIRADA, retiradaForaDoResultado, montarLancamentoRetirada, montarRetirada, validarRetirada, type ParamsLancamentoRetirada } from '../utils/retiradasSocios';
 
@@ -1415,6 +1416,81 @@ export const dbService = {
       return this.saveDadosCadastrais(dadosCadastraisPadrao(), 'documentos');
     }
     return false;
+  },
+
+  // ─── Parte 39: revisão de categorias genéricas ───────────────────────────
+  /** Lançamentos em categoria genérica e as sugestões para cada um. Não grava nada. */
+  revisarCategoriasGenericas(incluirOutras = false): ResultadoRevisao {
+    return revisarCategoriasGenericas({
+      lancamentos: this.getLancamentos(),
+      categorias: this.getCategorias(),
+      regras: this.getRegrasImportacao(),
+      contatos: this.getContatos(),
+      incluirOutras,
+    });
+  },
+
+  /**
+   * Troca a categoria dos lançamentos escolhidos, em lotes, guardando a categoria anterior em cada um
+   * (campo revisao_categoria) para poder desfazer. Só administrador. Devolve quantos foram gravados.
+   */
+  async aplicarRevisaoCategorias(itens: { lancamentoId: string; categoriaId: string; origem: string }[]): Promise<{ aplicados: number; falhas: number }> {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return { aplicados: 0, falhas: itens.length };
+    const agora = new Date().toISOString();
+    const validos = itens.filter((i) => {
+      const l = cacheLancamentos.find((x) => x.id === i.lancamentoId);
+      const c = this.getCategorias().find((x) => x.id === i.categoriaId);
+      return !!l && !!c && c.tipo === l.tipo && l.categoria_id !== i.categoriaId;
+    });
+    let aplicados = 0;
+    const TAMANHO = 400;
+    for (let i = 0; i < validos.length; i += TAMANHO) {
+      const fatia = validos.slice(i, i + TAMANHO);
+      const batch = writeBatch(db);
+      const novos = fatia.map((it) => {
+        const l = cacheLancamentos.find((x) => x.id === it.lancamentoId)!;
+        const rev = { categoria_anterior_id: l.revisao_categoria?.categoria_anterior_id ?? l.categoria_id ?? '', revisado_em: agora, origem: it.origem };
+        batch.update(doc(db, FIRESTORE_COLLECTIONS.LANCAMENTOS, l.id), { categoria_id: it.categoriaId, revisao_categoria: rev });
+        return { id: l.id, categoria_id: it.categoriaId, revisao_categoria: rev };
+      });
+      try {
+        await batch.commit();
+        for (const n of novos) {
+          const idx = cacheLancamentos.findIndex((x) => x.id === n.id);
+          if (idx >= 0) cacheLancamentos[idx] = { ...cacheLancamentos[idx], categoria_id: n.categoria_id, revisao_categoria: n.revisao_categoria };
+        }
+        aplicados += novos.length;
+        notify('lancamentos');
+      } catch (e) {
+        console.error('[aplicarRevisaoCategorias] Falha no lote:', e);
+        avisarFalhaGravacao('aplicarRevisaoCategorias', e);
+        break;
+      }
+    }
+    if (aplicados > 0) {
+      this.registrarAlteracao('lancamentos', 'edicao', `Revisão de categorias: ${aplicados} lançamento(s) reclassificado(s)`, `Falhas: ${validos.length - aplicados}. Cada lançamento guarda a categoria anterior e pode ser desfeito.`);
+    }
+    return { aplicados, falhas: itens.length - aplicados };
+  },
+
+  /** Volta o lançamento para a categoria que ele tinha antes da revisão. */
+  async desfazerRevisaoCategoria(lancamentoId: string): Promise<boolean> {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
+    const idx = cacheLancamentos.findIndex((x) => x.id === lancamentoId);
+    const l = idx >= 0 ? cacheLancamentos[idx] : undefined;
+    if (!l?.revisao_categoria) return false;
+    const anterior = l.revisao_categoria.categoria_anterior_id;
+    try {
+      await updateDoc(doc(db, FIRESTORE_COLLECTIONS.LANCAMENTOS, lancamentoId), { categoria_id: anterior, revisao_categoria: deleteField() });
+    } catch (e) {
+      avisarFalhaGravacao('desfazerRevisaoCategoria', e);
+      return false;
+    }
+    const { revisao_categoria: _r, ...resto } = l;
+    cacheLancamentos[idx] = { ...resto, categoria_id: anterior } as Lancamento;
+    notify('lancamentos');
+    this.registrarAlteracao('lancamentos', 'desfazer', 'Revisão de categoria desfeita', lancamentoId);
+    return true;
   },
 
   // ─── Parte 38: parâmetros de margem e custo fixo mensal ─────────────────

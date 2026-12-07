@@ -260,6 +260,8 @@ export interface Lancamento {
   retirada_socio?: RetiradaSocio;
   /** Compra, custo ou venda de um veículo ou equipamento (Parte 37). */
   ativo_ref?: AtivoRef;
+  /** Guarda a categoria que o lançamento tinha antes da revisão em lote, para poder desfazer (Parte 39). */
+  revisao_categoria?: RevisaoCategoria;
   origem_importacao?: OrigemImportacao;
   /** Competência (YYYY-MM) à qual este lançamento pertence (Parte 23B) */
   competencia?: string;
@@ -578,6 +580,14 @@ export interface Ativo {
   vencimentos: VencimentoAtivo[];
   observacoes?: string;
   criado_em: string;
+}
+
+/** Registro de uma troca de categoria feita pela revisão de categorias genéricas (Parte 39). */
+export interface RevisaoCategoria {
+  categoria_anterior_id: string;
+  revisado_em: string;
+  /** De onde veio a sugestão aplicada (regra, contato, histórico, palavra-chave ou descrição repetida). */
+  origem: string;
 }
 
 /** Liga um lançamento a um veículo ou equipamento (Parte 37). */
