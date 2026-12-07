@@ -2015,7 +2015,61 @@ pm run build:** Sucesso absoluto (dist gerado em 1.83s).
 - **Testes:** `npm run test:34` (46 asserções) e `test:33` (72); lint, lint:hooks e build aprovados; testes 22B, 22D, 24B, 24E e 25 passam; `test:16e` já falhava antes (4 asserções sobre a descrição de Pix).
 - **Não alterado:** `scripts/gerar_fixtures.ts` ainda desenha o CNPJ antigo nos PDFs de teste (só fixtures sintéticas).
 
+### PARTE 35 – Natureza venda/serviço e dados do contrato social e do Cartão CNPJ
+- **Data e Hora:** 07/12/2026
+- **Objetivo:** Saber se cada receita é venda (Anexo I do Simples) ou serviço (Anexo III) e completar os dados da empresa com o contrato social e o Cartão CNPJ.
+- **Natureza:** `Lancamento.natureza_receita` ('venda' | 'servico'). Obrigatória no faturamento da maquineta (a maquineta é contada pelo valor bruto), opcional nas demais receitas, com resumo por natureza (`src/utils/naturezaReceita.ts`). NF do projeto de tipo 'produto' aparece como "Venda (mercadoria)".
+- **Dados da empresa:** `DADOS_CADASTRAIS` versão 2 (`VERSAO_DOCUMENTOS = 2`): NIRE, CEP, nome anterior, última alteração, quotas e data de ingresso dos sócios. Atualiza sozinho só se o administrador ainda não editou (`origem` 'documentos' x 'usuario').
+- **Arquivos:** `src/utils/naturezaReceita.ts`, `src/utils/maquineta.ts`, `src/components/ModalFaturamentoMaquineta.tsx`, `src/pages/Lancamentos.tsx`, `src/pages/Projetos.tsx`, `src/utils/dadosEmpresa.ts`, `scripts/test_parte_35.ts`.
+- **Testes:** `npm run test:35` (49) e `test:30` (27).
+
+### PARTE 36 – Retiradas dos sócios
+- **Data e Hora:** 07/12/2026
+- **Objetivo:** Registrar o que cada sócio retira (pró-labore, distribuição de lucros, adiantamento, reembolso) para a distribuição de lucros e a declaração anual.
+- **Regra de negócio:** só o pró-labore é despesa da empresa. Lucros, adiantamentos e reembolsos saem do caixa, mas ficam **fora do DRE** (`retiradaForaDoResultado`). O pró-labore pago pela folha (funcionário do tipo prolabore) entra sozinho no resumo do sócio.
+- **Dados:** campo `retirada_socio { socio_nome, natureza, deliberacao? }` no lançamento (sem coleção nova, sem mudança em firestore.rules). Categorias próprias criadas na primeira vez (ids `cat-ret-*`).
+- **Tela "Sócios":** resumo do ano por sócio e tipo, lista de lançamentos, "Registrar retirada", sugestões de lançamentos que citam o nome de um sócio (marcar com confirmação; só o primeiro nome gera confiança baixa), alerta de lucro distribuído acima do resultado do ano, alerta de divisão fora da participação (com ou sem deliberação registrada) e informe anual por sócio para imprimir.
+- **Limite:** controle interno. A parte isenta do lucro depende da escrituração do contador.
+- **Arquivos:** `src/utils/retiradasSocios.ts`, `src/pages/Socios.tsx`, `src/services/storage.ts` (`registrarRetirada`, `marcarComoRetirada`, `desmarcarRetirada`, DRE), `src/pages/Relatorios.tsx`, `src/components/Sidebar.tsx`, `src/App.tsx`, `scripts/test_parte_36.ts`.
+- **Testes:** `npm run test:36` (63).
+- **Não coberto:** os cards do Painel que somam despesas ainda contam retirada marcada como despesa; só o DRE e o relatório por categoria a excluem.
+
+### PARTE 37 – Veículos e equipamentos
+- **Data e Hora:** 07/12/2026
+- **Objetivo:** Cadastrar veículos e equipamentos (de uso da empresa ou comprados para revenda), com compra, custos, venda, lucro e vencimentos.
+- **Dados:** **coleção nova `ativos`** (tipo `Ativo`) e regra nova em `firestore.rules` (`match /ativos/{doc}`: leitura para autorizados, escrita para administrador). **A regra precisa ser publicada** (`firebase deploy --only firestore:rules`) para a aba gravar. O lançamento ganha `ativo_ref { ativo_id, papel, finalidade }`.
+- **Regras:** compra e venda de bem **de uso** ficam fora do DRE (investimento); manutenção de bem de uso é despesa; **revenda** entra no DRE (compra como custo, venda como receita de venda, `natureza_receita: 'venda'`). A compra e a venda podem criar o lançamento pago, ligar a um lançamento já existente (mesmo valor, até 20 dias de diferença) ou ficar sem lançamento.
+- **Tela "Veículos e Equip.":** estoque investido, bens em uso, vendidos no ano com lucro e margem, parados há mais de 90 dias, vencimentos de IPVA, seguro, licenciamento, revisão e garantia (vencidos e próximos 30 dias), custos adicionais e projeto ligado.
+- **Arquivos:** `src/utils/ativos.ts`, `src/pages/Ativos.tsx`, `src/components/OpcaoLancamentoAtivo.tsx`, `src/services/storage.ts`, `firestore.rules`, `scripts/test_parte_37.ts`.
+- **Testes:** `npm run test:37` (49).
+- **Limite:** a venda de bem de uso pode ter tratamento fiscal próprio no Simples; confirmar com o contador.
+
+### PARTE 38 – Projetos: modalidade, equipe, custos previstos, margem e NF
+- **Data e Hora:** 07/12/2026
+- **Objetivo:** Mostrar se cada projeto dá lucro, separando venda direta e financiado, equipe própria e terceirizada, e conferindo a nota fiscal.
+- **Modalidades:** venda direta (kit + serviço, NF de venda), financiado (a distribuidora cobra o kit; a MT Solar recebe e emite NF só do serviço) e financiado com NF completa (pedido do banco, NF mista). A receita da empresa no financiado é o **valor do serviço** (`receitaDaEmpresa`); o kit não entra como custo.
+- **Campos novos no projeto** (sem coleção nova): `modalidade`, `valor_kit`, `valor_servico`, `execucao` (própria, terceirizada, mista) e `custos_previstos` (kit, material elétrico, mão de obra própria, mão de obra terceirizada com o nome de quem executa, deslocamento, projeto/ART, comissão, outros). Margem mínima desejada em Configurações do app: `margem_minima_projetos` (padrão 20%). Imposto estimado usa `aliquota_imposto_padrao`.
+- **Cálculo:** custo considerado = maior entre previsto e lançado no projeto (despesas com `projeto_id`), mais o rateio da equipe própria. Mostra lucro, margem, margem antes da equipe, preço de equilíbrio e **preço mínimo para a meta**.
+- **Conferência de NF:** venda direta pede nota de venda ou mista; financiado pede nota de serviço (soma igual ao valor do serviço); NF completa pede nota mista. Avisos de nota ausente, tipo diferente e soma diferente.
+- **Carteira:** margem média, projetos abaixo da meta ou em prejuízo, custos fixos do mês (`getCustoFixoMensalTotal`, igual à aba Custos Fixos), margem que sobra para pagá-los e quanto faturar por mês para empatar.
+- **Arquivos:** `src/utils/projetosMargem.ts`, `src/components/AnaliseMargemProjeto.tsx`, `src/components/CarteiraProjetos.tsx`, `src/pages/Projetos.tsx`, `src/types/index.ts`, `src/services/storage.ts`, `scripts/test_parte_38.ts`.
+- **Testes:** `npm run test:38` (70).
+- **Atenção:** projetos antigos ficam sem modalidade e sem custos até serem editados; o formulário passou a exigir modalidade e quem executa.
+
+### PARTE 39 – Revisão de categorias genéricas
+- **Data e Hora:** 07/12/2026
+- **Objetivo:** Reclassificar lançamentos em "não lembro", "não sei o que foi" e similares, deixando manual o que não for possível identificar.
+- **Como funciona:** aba "Revisar categorias" em Cadastros. Reaproveita o sugeridor da importação (regra do usuário, contato por documento, histórico por mensagem ou documento, palavra-chave, regra do banco) e acrescenta "mesma contraparte já classificada" (mínimo 2 lançamentos, 80% de acordo). **Descrições do banco como "PIX RECEBIDO" não valem como prova**; sem nome de contraparte, o lançamento fica manual. Nunca sugere categoria genérica. Sugestão de confiança alta já vem marcada; média vem só sugerida.
+- **Gravação:** só administrador, com confirmação, em lotes de 400; baixa um CSV antes/depois; cada lançamento guarda `revisao_categoria.categoria_anterior_id` e pode ser desfeito um a um. Registro em Histórico de alterações.
+- **Situação em produção (07/12/2026, antes do ajuste de contraparte):** 1.212 lançamentos em "não lembro" (R$ 908.808,37) e 166 em "não sei o que foi" (R$ 863.892,27); só 132 com sugestão e nenhuma de confiança alta. O grosso depende de extratos detalhados (OFX/PDF) ou de classificação manual.
+- **Arquivos:** `src/utils/revisaoCategorias.ts`, `src/components/RevisaoCategorias.tsx`, `src/pages/Cadastros.tsx`, `src/services/storage.ts` (`revisarCategoriasGenericas`, `aplicarRevisaoCategorias`, `desfazerRevisaoCategoria`), `scripts/test_parte_39.ts`.
+- **Testes:** `npm run test:39` (43).
+
 PENDÊNCIAS CONHECIDAS (07/12/2026)
+- **Extratos antigos (lembrete):** os lançamentos de meses anteriores a 07/09/2026 vieram só do Excel do Santander, sem nomes. Baixar no internet banking os extratos detalhados (OFX ou PDF) do Santander de jan a set/2026, do Sicoob de 20 a 30/11 e a lacuna do Santander de 17/10 a 18/11, e do Mercado Pago, para classificar em Cadastros > Revisar categorias.
+- **firestore.rules:** publicar a regra da coleção `ativos` (Parte 37). Conferir também se as coleções `regras_importacao` e `importacoes`, usadas pelo código, estão nas regras publicadas: elas não aparecem no arquivo do repositório.
+- **Contador:** confirmar opção pelo Simples Nacional, tratamento fiscal da venda de bem de uso, pró-labore do Tiago (o contrato cita só um administrador) e se o lucro distribuído é isento pela escrituração.
+- **Projetos:** editar cada projeto existente e informar modalidade, quem executa e custos previstos; sem isso a margem não é calculada.
 - **Parte 26 – Simples Nacional:** tabelas dos Anexos I (4,00%/0; 7,30%/5.940; 9,50%/13.860; 10,70%/22.500; 14,30%/87.300; 19,00%/378.000) e III (6,00%/0; 11,20%/9.360; 13,50%/17.640; 16,00%/35.640; 21,00%/125.640; 33,00%/648.000) editáveis em Configurações; alíquota efetiva = (RBT12 x nominal - dedução) / RBT12; DAS = receita do mês x alíquota efetiva por anexo. Depende de: confirmação da opção pelo Simples e desde quando, histórico de RBT12 dos 12 meses anteriores, divisão comércio/serviço, regime de caixa ou competência, retenções de ISS/ICMS e Fator R.
 - **Custos Fixos:** cadastrar os demais itens mensais (Mobi, Strada, Pronampe, consignado, seguro, equipe terceirizada, combustível e alimentação da equipe) com os valores confirmados; decidir se a lista deve gerar Contas a Pagar e entrar na projeção de caixa.
 - **Dados da empresa (Parte 34):** conferir com o contador o regime (Consulta Optantes do Simples) e atualizar a inscrição estadual na SEFAZ-PE (a consulta de 10/08/2023 ainda trazia razão social antiga, regime NORMAL e CNAE 47.52-1-00); informar a inscrição municipal, se houver; conferir as descrições dos CNAEs com o Cartão CNPJ.
