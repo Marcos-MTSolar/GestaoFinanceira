@@ -46,7 +46,10 @@ igual(buscarPagamentosImportados([imp], { ...p, valor: 350.51 }).length, 0, 'val
 igual(buscarPagamentosImportados([imp], { ...p, tipo: 'receita' }).length, 0, 'tipo diferente (receita x despesa): não acha');
 igual(buscarPagamentosImportados([imp], { ...p, data: '2026-12-09' }).length, 1, '6 dias de diferença: ainda acha');
 igual(buscarPagamentosImportados([imp], { ...p, data: '2026-12-09' })[0]?.forte, false, '6 dias de diferença: não é forte');
-igual(buscarPagamentosImportados([imp], { ...p, data: '2026-12-12' }).length, 0, '9 dias de diferença: não acha');
+igual(buscarPagamentosImportados([imp], { ...p, data: '2026-12-12' }).length, 1, '9 dias de diferença: acha (esqueceu de lançar)');
+igual(buscarPagamentosImportados([imp], { ...p, data: '2026-12-23' }).length, 1, '20 dias de diferença: ainda acha');
+igual(buscarPagamentosImportados([imp], { ...p, data: '2026-12-24' }).length, 0, '21 dias de diferença: não acha');
+igual(buscarPagamentosImportados([imp], { ...p, data: '2026-12-23' })[0]?.forte, false, '20 dias de diferença: não é forte');
 r = buscarPagamentosImportados([imp], { ...p, contaId: 'santander' });
 igual(r.length, 1, 'conta diferente dentro da janela: acha');
 igual(r[0]?.forte, false, 'conta diferente: não é forte (a pessoa escolhe)');
@@ -108,7 +111,8 @@ const t = { contaOrigemId: 'santander', contaDestinoId: 'sicoob', valor: 1000, d
 igual(buscarTransferenciasImportadas([saidaBanco, entradaBanco], t).length, 2, 'acha a saída e a entrada já importadas');
 igual(buscarTransferenciasImportadas([saidaBanco], { ...t, valor: 999 }).length, 0, 'valor diferente: não acha');
 igual(buscarTransferenciasImportadas([saidaBanco], { ...t, contaOrigemId: 'sicoob', contaDestinoId: 'santander' }).length, 0, 'sentido contrário: não acha');
-igual(buscarTransferenciasImportadas([saidaBanco], { ...t, data: '2026-12-10' }).length, 0, 'data distante: não acha');
+igual(buscarTransferenciasImportadas([saidaBanco], { ...t, data: '2026-12-10' }).length, 1, '8 dias de diferença: acha');
+igual(buscarTransferenciasImportadas([saidaBanco], { ...t, data: '2026-12-25' }).length, 0, '23 dias de diferença: não acha');
 igual(buscarTransferenciasImportadas([base({ id: 't3', tipo: 'despesa', valor: 1000, conta_id: 'santander', origem: 'transferencia' })], t).length, 0, 'transferência feita no app (sem dado do banco) não conta');
 
 console.log('\n— Duplicidades que já existem');
@@ -119,7 +123,8 @@ igual(d.length, 1, 'acha o par do app com o do extrato');
 igual(d[0]?.pagamentoApp.id, 'a1', 'par: lançamento do app');
 igual(d[0]?.importado.lancamento.id, 'b1', 'par: lançamento do extrato');
 igual(acharDuplicidadesProvaveis([appPago, { ...bancoToro, conta_id: 'santander' }]).length, 0, 'conta diferente: não é duplicidade provável');
-igual(acharDuplicidadesProvaveis([appPago, { ...bancoToro, data_pagamento: '2026-12-09' }]).length, 0, 'data distante: não é duplicidade provável');
+igual(acharDuplicidadesProvaveis([appPago, { ...bancoToro, data_pagamento: '2026-12-15' }]).length, 1, '14 dias de diferença: é duplicidade provável');
+igual(acharDuplicidadesProvaveis([appPago, { ...bancoToro, data_pagamento: '2026-12-25' }]).length, 0, '24 dias de diferença: não é duplicidade provável');
 igual(acharDuplicidadesProvaveis([{ ...appPago, origem_importacao: orig }, bancoToro]).length, 0, 'lançamento do app já ligado ao banco: não é duplicidade');
 igual(acharDuplicidadesProvaveis([{ ...appPago, status: 'pendente' as const }, bancoToro]).length, 0, 'a pagar não é duplicidade');
 const app2 = base({ id: 'a2', descricao: 'Seguro Toro', valor: 710.23, data_pagamento: '2026-12-01', conta_id: 'sicoob' });

@@ -20,7 +20,7 @@ export const ModalDuplicidades: React.FC<Props> = ({ isOpen, onClose, duplicidad
       isOpen={isOpen}
       onClose={onClose}
       title="Pagamentos registrados duas vezes"
-      subtitle="Mesmo valor, mesma conta e até 3 dias de diferença entre o que foi lançado no app e o que veio do extrato."
+      subtitle="Mesmo valor, mesma conta e até 20 dias de diferença entre o que foi lançado no app e o que veio do extrato."
       maxWidth="2xl"
     >
       <div className="space-y-3 text-xs">

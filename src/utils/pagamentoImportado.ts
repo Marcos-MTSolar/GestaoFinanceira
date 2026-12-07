@@ -6,7 +6,7 @@
 import type { Lancamento, TipoLancamento } from '../types';
 
 /** Dias de diferença aceitos entre a data digitada no app e a data do banco. */
-export const JANELA_DIAS_PAGAMENTO_IMPORTADO = 7;
+export const JANELA_DIAS_PAGAMENTO_IMPORTADO = 20;
 
 /** Dias até os quais, na mesma conta, a correspondência é considerada forte (vem marcada por padrão). */
 export const DIAS_CORRESPONDENCIA_FORTE = 3;
@@ -145,7 +145,7 @@ export function mesclarPagamentoComImportado(p: Lancamento, i: Lancamento, agora
 export function buscarTransferenciasImportadas(
   lancamentos: Lancamento[],
   p: { contaOrigemId: string; contaDestinoId: string; valor: number; data: string },
-  janelaDias: number = DIAS_CORRESPONDENCIA_FORTE
+  janelaDias: number = JANELA_DIAS_PAGAMENTO_IMPORTADO
 ): CorrespondenciaImportada[] {
   const centavos = emCentavos(p.valor);
   const saida: CorrespondenciaImportada[] = [];
@@ -175,7 +175,7 @@ export interface DuplicidadeProvavel {
 
 /**
  * Pagamentos que já estão duplicados hoje: um lançamento do app, pago e sem ligação com o banco,
- * e um lançamento importado do extrato com o mesmo valor, na mesma conta e até 3 dias de diferença.
+ * e um lançamento importado do extrato com o mesmo valor, na mesma conta e até 20 dias de diferença (quem lança com atraso digita outra data).
  * Só entram os pares fortes e sem dúvida (cada lançamento aparece em um único par).
  */
 export function acharDuplicidadesProvaveis(lancamentos: Lancamento[]): DuplicidadeProvavel[] {
@@ -192,7 +192,7 @@ export function acharDuplicidadesProvaveis(lancamentos: Lancamento[]): Duplicida
       contaId: p.conta_id,
       descricao: p.descricao,
       ignorarIds: [p.id, ...usados],
-    }, DIAS_CORRESPONDENCIA_FORTE).filter((c) => c.forte);
+    }).filter((c) => c.mesmaConta);
     if (achados.length === 0) continue;
     usados.add(achados[0].lancamento.id);
     saida.push({ pagamentoApp: p, importado: achados[0] });
