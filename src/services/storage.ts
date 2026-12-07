@@ -2,6 +2,8 @@ import {
   collection,
   doc,
   setDoc,
+  updateDoc,
+  deleteField,
   deleteDoc,
   onSnapshot,
   Unsubscribe,
@@ -51,6 +53,7 @@ import {
   ConfiguracoesEmpresa,
   CustoFixo,
   DadosCadastraisEmpresa,
+  NaturezaRetirada,
   ResumoSaldoConta,
   Funcionario,
   PeriodoPonto,
@@ -126,6 +129,7 @@ import { verificarAgendamentos } from '../utils/extrato/verificarAgendamentos';
 import { obterHojeISO } from '../utils/formatters';
 import { custosFixosPadrao } from '../utils/custosFixos';
 import { dadosCadastraisPadrao, VERSAO_DOCUMENTOS } from '../utils/dadosEmpresa';
+import { CATEGORIA_RETIRADA, retiradaForaDoResultado, montarLancamentoRetirada, montarRetirada, validarRetirada, type ParamsLancamentoRetirada } from '../utils/retiradasSocios';
 
 // Nomes das coleções do Firestore
 const FIRESTORE_COLLECTIONS = {
@@ -1392,6 +1396,52 @@ export const dbService = {
       return this.saveDadosCadastrais(dadosCadastraisPadrao(), 'documentos');
     }
     return false;
+  },
+
+  // Retiradas dos sócios (Parte 36). Ficam em `lancamentos` (campo retirada_socio), sem coleção nova.
+  /** Id da categoria da retirada; cria a categoria na primeira vez (ou reaproveita uma de mesmo nome). */
+  categoriaDaRetirada(natureza: NaturezaRetirada): string {
+    const c = CATEGORIA_RETIRADA[natureza];
+    return this.saveCategoria({ id: c.id, nome: c.nome, tipo: 'despesa', cor: c.cor, padrao: false }).id;
+  },
+
+  /** Registra uma retirada nova como despesa paga ou pendente. Só administrador, depois do carregamento. */
+  registrarRetirada(p: Omit<ParamsLancamentoRetirada, 'natureza'> & { natureza: NaturezaRetirada | '' }): { ok: boolean; erro?: string } {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return { ok: false, erro: 'Aguarde o carregamento e confirme que você é administrador.' };
+    const socios = this.getDadosCadastrais().socios;
+    const erro = validarRetirada(p, socios);
+    if (erro || !p.natureza) return { ok: false, erro: erro || 'Escolha o tipo da retirada.' };
+    const lanc = montarLancamentoRetirada({ ...p, natureza: p.natureza });
+    lanc.categoria_id = this.categoriaDaRetirada(p.natureza);
+    this.saveLancamento(lanc);
+    this.registrarAlteracao('sistema', 'criacao', `Retirada de sócio registrada: ${p.socioNome}`, `${p.natureza} • R$ ${p.valor.toFixed(2)} • ${p.data}`);
+    return { ok: true };
+  },
+
+  /** Marca um lançamento que já existe como retirada de sócio e passa para a categoria da retirada. */
+  marcarComoRetirada(lancamentoId: string, natureza: NaturezaRetirada, socioNome: string, deliberacao?: string): boolean {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
+    const l = cacheLancamentos.find((x) => x.id === lancamentoId);
+    if (!l || l.tipo !== 'despesa') return false;
+    this.saveLancamento({ ...l, categoria_id: this.categoriaDaRetirada(natureza), retirada_socio: montarRetirada(natureza, socioNome, deliberacao) });
+    this.registrarAlteracao('sistema', 'edicao', `Lançamento marcado como retirada de sócio: ${socioNome}`, `${natureza} • ${l.descricao} • R$ ${l.valor.toFixed(2)}`);
+    return true;
+  },
+
+  /** Tira a marca de retirada (a categoria continua a que estava; mude em Lançamentos se precisar). */
+  desmarcarRetirada(lancamentoId: string): boolean {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
+    const idx = cacheLancamentos.findIndex((x) => x.id === lancamentoId);
+    if (idx < 0 || !cacheLancamentos[idx].retirada_socio) return false;
+    const { retirada_socio: _removido, ...resto } = cacheLancamentos[idx];
+    cacheLancamentos[idx] = resto as Lancamento;
+    updateDoc(doc(db, FIRESTORE_COLLECTIONS.LANCAMENTOS, lancamentoId), { retirada_socio: deleteField() }).catch((e) => {
+      console.warn('Erro async desmarcarRetirada:', e);
+      avisarFalhaGravacao('desmarcarRetirada', e);
+    });
+    notify('lancamentos');
+    this.registrarAlteracao('sistema', 'edicao', 'Marca de retirada de sócio removida', lancamentoId);
+    return true;
   },
 
   // Funcionários
@@ -2859,7 +2909,8 @@ export const dbService = {
   },
 
   gerarRelatorioDRE(dataIni?: string, dataFim?: string) {
-    const todos = this.getLancamentos().filter((l) => l.status === 'pago' && l.origem !== 'transferencia');
+    // Distribuição de lucros, adiantamentos e reembolsos a sócios não são despesa da empresa (Parte 36).
+    const todos = this.getLancamentos().filter((l) => l.status === 'pago' && l.origem !== 'transferencia' && !retiradaForaDoResultado(l));
     const categorias = this.getCategoriasUnicas();
 
     const filtrados = todos.filter((l) => {

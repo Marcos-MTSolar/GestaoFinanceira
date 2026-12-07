@@ -1,0 +1,301 @@
+// MT Solar - Gestão Financeira
+// Retiradas dos sócios: pró-labore, distribuição de lucros, adiantamentos e reembolsos (Parte 36).
+// Funções puras: a tela e o armazenamento só chamam estas funções.
+
+import type { Funcionario, Lancamento, NaturezaRetirada, RetiradaSocio, SocioEmpresa } from '../types';
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+export const NATUREZAS_RETIRADA: NaturezaRetirada[] = ['prolabore', 'lucros', 'adiantamento_lucros', 'reembolso'];
+
+export const ROTULO_RETIRADA: Record<NaturezaRetirada, string> = {
+  prolabore: 'Pró-labore',
+  lucros: 'Distribuição de lucros',
+  adiantamento_lucros: 'Adiantamento de lucros',
+  reembolso: 'Reembolso / devolução ao sócio',
+};
+
+/** Categorias criadas para as retiradas (ids fixos, para não duplicar). */
+export const CATEGORIA_RETIRADA: Record<NaturezaRetirada, { id: string; nome: string; cor: string }> = {
+  prolabore: { id: 'cat-ret-prolabore', nome: 'Pró-labore dos sócios', cor: '#B91C1C' },
+  lucros: { id: 'cat-ret-lucros', nome: 'Distribuição de lucros', cor: '#7C3AED' },
+  adiantamento_lucros: { id: 'cat-ret-adiantamento', nome: 'Adiantamento de lucros', cor: '#9333EA' },
+  reembolso: { id: 'cat-ret-reembolso', nome: 'Reembolso a sócios', cor: '#64748B' },
+};
+
+/** Só o pró-labore é despesa da empresa; lucros, adiantamentos e reembolsos ficam fora do resultado (DRE). */
+export function retiradaForaDoResultado(l: Pick<Lancamento, 'retirada_socio'>): boolean {
+  const n = l.retirada_socio?.natureza;
+  return n === 'lucros' || n === 'adiantamento_lucros' || n === 'reembolso';
+}
+
+const STOP = new Set(['DE', 'DA', 'DO', 'DOS', 'DAS', 'E']);
+
+export function normalizarNome(s: string | undefined | null): string {
+  return (s ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const tokens = (s: string) => normalizarNome(s).split(' ').filter((t) => t && !STOP.has(t));
+
+export interface CasamentoSocio {
+  socio: SocioEmpresa;
+  /** alta: primeiro nome e mais um sobrenome conferem; baixa: só o primeiro nome (pode ser outra pessoa). */
+  confianca: 'alta' | 'baixa';
+}
+
+/** Descobre de qual sócio é um nome ou texto livre. Só o primeiro nome gera confiança baixa. */
+export function casarSocio(texto: string, socios: SocioEmpresa[]): CasamentoSocio | null {
+  const t = new Set(tokens(texto));
+  if (t.size === 0) return null;
+  let melhor: CasamentoSocio | null = null;
+  for (const socio of socios) {
+    const st = tokens(socio.nome);
+    if (st.length === 0 || !t.has(st[0])) continue;
+    const outros = st.slice(1).some((x) => t.has(x));
+    const c: CasamentoSocio = { socio, confianca: outros ? 'alta' : 'baixa' };
+    if (!melhor || (c.confianca === 'alta' && melhor.confianca === 'baixa')) melhor = c;
+  }
+  return melhor;
+}
+
+export interface ValoresRetirada {
+  prolabore: number;
+  lucros: number;
+  adiantamento_lucros: number;
+  reembolso: number;
+  total: number;
+}
+
+const zerado = (): ValoresRetirada => ({ prolabore: 0, lucros: 0, adiantamento_lucros: 0, reembolso: 0, total: 0 });
+const somar = (a: ValoresRetirada, n: NaturezaRetirada, v: number) => {
+  a[n] = r2(a[n] + v);
+  a.total = r2(a.total + v);
+};
+
+export interface ResumoSocio {
+  nome: string;
+  participacao: number;
+  meses: ValoresRetirada[];
+  totais: ValoresRetirada;
+  quantidade: number;
+  /** Quanto das retiradas sem deliberação registrada: base para o alerta de distribuição fora da participação. */
+  lucrosSemDeliberacao: number;
+}
+
+export interface DesproporcaoLucros {
+  socio: string;
+  esperadoPercentual: number;
+  realPercentual: number;
+  /** Diferença em R$ entre o recebido e o proporcional. Positivo = recebeu a mais. */
+  diferenca: number;
+  /** Alguma das retiradas de lucros dele tem deliberação registrada. */
+  comDeliberacao: boolean;
+}
+
+export interface ResumoRetiradas {
+  ano: number;
+  socios: ResumoSocio[];
+  total: ValoresRetirada;
+  lucrosDistribuidos: number;
+  desproporcao: DesproporcaoLucros[];
+  /** Retiradas pagas sem sócio identificado (nome que não casou com nenhum sócio). */
+  semSocio: number;
+}
+
+/** Natureza e sócio de um lançamento pago: retirada marcada à mão ou pró-labore pago pela folha. */
+export function identificarRetirada(
+  l: Lancamento,
+  socios: SocioEmpresa[],
+  funcionarios: Funcionario[]
+): { socio: SocioEmpresa | null; nome: string; natureza: NaturezaRetirada; deliberacao?: string } | null {
+  if (l.tipo !== 'despesa' || l.status !== 'pago' || l.origem === 'transferencia') return null;
+  if (l.retirada_socio) {
+    const c = casarSocio(l.retirada_socio.socio_nome, socios);
+    return { socio: c?.socio ?? null, nome: l.retirada_socio.socio_nome, natureza: l.retirada_socio.natureza, deliberacao: l.retirada_socio.deliberacao };
+  }
+  if (l.funcionario_id) {
+    const f = funcionarios.find((x) => x.id === l.funcionario_id);
+    if (f && f.tipo_contrato === 'prolabore') {
+      const c = casarSocio(f.nome, socios);
+      return { socio: c?.socio ?? null, nome: f.nome, natureza: 'prolabore' };
+    }
+  }
+  return null;
+}
+
+/** Consolida as retiradas pagas do ano por sócio e mês (data de pagamento). */
+export function resumirRetiradas(lancamentos: Lancamento[], socios: SocioEmpresa[], funcionarios: Funcionario[], ano: number): ResumoRetiradas {
+  const mapa = new Map<string, ResumoSocio>();
+  for (const s of socios) {
+    mapa.set(s.nome, {
+      nome: s.nome,
+      participacao: s.participacao_percentual,
+      meses: Array.from({ length: 12 }, zerado),
+      totais: zerado(),
+      quantidade: 0,
+      lucrosSemDeliberacao: 0,
+    });
+  }
+  const total = zerado();
+  let semSocio = 0;
+  const comDelib = new Set<string>();
+
+  for (const l of lancamentos) {
+    const id = identificarRetirada(l, socios, funcionarios);
+    if (!id) continue;
+    const data = l.data_pagamento || l.data_vencimento;
+    if (!data.startsWith(`${ano}-`)) continue;
+    const mes = Number(data.slice(5, 7)) - 1;
+    if (!id.socio) {
+      semSocio += 1;
+      continue;
+    }
+    const r = mapa.get(id.socio.nome)!;
+    somar(r.meses[mes], id.natureza, l.valor);
+    somar(r.totais, id.natureza, l.valor);
+    somar(total, id.natureza, l.valor);
+    r.quantidade += 1;
+    if (id.natureza === 'lucros' || id.natureza === 'adiantamento_lucros') {
+      if (id.deliberacao?.trim()) comDelib.add(id.socio.nome);
+      else r.lucrosSemDeliberacao = r2(r.lucrosSemDeliberacao + l.valor);
+    }
+  }
+
+  const lista = [...mapa.values()];
+  const lucrosDistribuidos = r2(lista.reduce((a, s) => a + s.totais.lucros + s.totais.adiantamento_lucros, 0));
+  const desproporcao: DesproporcaoLucros[] = [];
+  if (lucrosDistribuidos > 0) {
+    const somaPart = lista.reduce((a, s) => a + s.participacao, 0) || 100;
+    for (const s of lista) {
+      const recebido = r2(s.totais.lucros + s.totais.adiantamento_lucros);
+      const esperado = (s.participacao / somaPart) * 100;
+      const real = (recebido / lucrosDistribuidos) * 100;
+      if (Math.abs(real - esperado) > 0.5) {
+        desproporcao.push({
+          socio: s.nome,
+          esperadoPercentual: r2(esperado),
+          realPercentual: r2(real),
+          diferenca: r2(recebido - (lucrosDistribuidos * esperado) / 100),
+          comDeliberacao: comDelib.has(s.nome),
+        });
+      }
+    }
+  }
+  return { ano, socios: lista, total, lucrosDistribuidos, desproporcao, semSocio };
+}
+
+export interface AlertaLucros {
+  excede: boolean;
+  /** Quanto os lucros distribuídos passam do resultado apurado (0 se não passam). */
+  excedente: number;
+}
+
+/**
+ * Compara o que foi distribuído como lucro com o resultado apurado no período.
+ * O resultado é uma estimativa de caixa: a isenção real depende da escrituração do contador.
+ */
+export function compararLucrosComResultado(lucrosDistribuidos: number, resultadoApurado: number): AlertaLucros {
+  const disponivel = Math.max(0, resultadoApurado);
+  const excedente = r2(Math.max(0, lucrosDistribuidos - disponivel));
+  return { excede: excedente > 0.005, excedente };
+}
+
+export interface CandidatoRetirada {
+  lancamento: Lancamento;
+  socio: SocioEmpresa;
+  confianca: 'alta' | 'baixa';
+  sugestao?: NaturezaRetirada;
+}
+
+const textoDoLancamento = (l: Lancamento) =>
+  [l.descricao, l.observacoes, l.origem_importacao?.contraparte, l.origem_importacao?.descricao_original, l.origem_importacao?.detalhes].filter(Boolean).join(' ');
+
+/** Despesas pagas que parecem ser dinheiro enviado a um sócio e ainda não foram marcadas como retirada. */
+export function sugerirRetiradas(lancamentos: Lancamento[], socios: SocioEmpresa[], funcionarios: Funcionario[]): CandidatoRetirada[] {
+  const saida: CandidatoRetirada[] = [];
+  for (const l of lancamentos) {
+    if (l.tipo !== 'despesa' || l.status !== 'pago' || l.origem === 'transferencia' || l.origem === 'folha') continue;
+    if (identificarRetirada(l, socios, funcionarios)) continue;
+    const texto = textoDoLancamento(l);
+    const c = casarSocio(texto, socios);
+    if (!c) continue;
+    const t = normalizarNome(texto);
+    const sugestao: NaturezaRetirada | undefined = /PRO ?LABORE/.test(t) ? 'prolabore' : /ADIANT/.test(t) ? 'adiantamento_lucros' : /LUCRO/.test(t) ? 'lucros' : undefined;
+    saida.push({ lancamento: l, socio: c.socio, confianca: c.confianca, sugestao });
+  }
+  return saida.sort((a, b) => (a.confianca === b.confianca ? (b.lancamento.data_pagamento || '').localeCompare(a.lancamento.data_pagamento || '') : a.confianca === 'alta' ? -1 : 1));
+}
+
+export interface ParamsRetirada {
+  socioNome: string;
+  natureza: NaturezaRetirada | '';
+  valor: number;
+  data: string;
+  contaId: string;
+}
+
+/** Retorna a mensagem de erro ou null. */
+export function validarRetirada(p: ParamsRetirada, socios: SocioEmpresa[]): string | null {
+  if (!p.socioNome || !socios.some((s) => s.nome === p.socioNome)) return 'Escolha o sócio.';
+  if (!p.natureza || !NATUREZAS_RETIRADA.includes(p.natureza)) return 'Escolha o tipo da retirada.';
+  if (!(p.valor > 0)) return 'Informe um valor maior que zero.';
+  if (!p.data) return 'Informe a data.';
+  if (!p.contaId) return 'Escolha a conta de onde saiu o dinheiro.';
+  return null;
+}
+
+export function montarRetirada(natureza: NaturezaRetirada, socioNome: string, deliberacao?: string): RetiradaSocio {
+  return { socio_nome: socioNome, natureza, ...(deliberacao?.trim() ? { deliberacao: deliberacao.trim() } : {}) };
+}
+
+export interface ParamsLancamentoRetirada extends ParamsRetirada {
+  natureza: NaturezaRetirada;
+  pago: boolean;
+  formaPagamento: Lancamento['forma_pagamento'];
+  deliberacao?: string;
+  observacoes?: string;
+  idUnico?: string;
+}
+
+/** Monta a despesa que representa a retirada, já com a categoria própria. */
+export function montarLancamentoRetirada(p: ParamsLancamentoRetirada): Lancamento {
+  return {
+    id: p.idUnico || `ret-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    tipo: 'despesa',
+    descricao: `${ROTULO_RETIRADA[p.natureza]} – ${p.socioNome}`,
+    valor: r2(p.valor),
+    data_vencimento: p.data,
+    data_pagamento: p.pago ? p.data : null,
+    status: p.pago ? 'pago' : 'pendente',
+    conta_id: p.contaId,
+    categoria_id: CATEGORIA_RETIRADA[p.natureza].id,
+    forma_pagamento: p.formaPagamento,
+    recorrencia: 'nenhuma',
+    origem: 'manual',
+    observacoes: p.observacoes,
+    retirada_socio: montarRetirada(p.natureza, p.socioNome, p.deliberacao),
+    competencia: p.data.slice(0, 7),
+    criado_em: new Date().toISOString(),
+  } as Lancamento;
+}
+
+/** Texto do informe anual de um sócio (para imprimir ou mandar ao contador). */
+export function montarInformeSocio(resumo: ResumoSocio, ano: number, empresa: { razaoSocial: string; cnpj: string }): string[] {
+  const m = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const linhas = [
+    `${empresa.razaoSocial} • CNPJ ${empresa.cnpj}`,
+    `Informe de retiradas de ${ano}: ${resumo.nome} (${resumo.participacao}% do capital)`,
+    `Pró-labore pago: ${m(resumo.totais.prolabore)}`,
+    `Distribuição de lucros: ${m(resumo.totais.lucros)}`,
+    `Adiantamento de lucros: ${m(resumo.totais.adiantamento_lucros)}`,
+    `Reembolsos e devoluções: ${m(resumo.totais.reembolso)}`,
+    `Total retirado: ${m(resumo.totais.total)}`,
+  ];
+  return linhas;
+}

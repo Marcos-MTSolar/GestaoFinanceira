@@ -224,6 +224,8 @@ export interface Lancamento {
   folha_id?: string;
   /** Natureza da receita: venda de mercadoria ou serviço (Parte 35). Obrigatória no faturamento de maquineta. */
   natureza_receita?: NaturezaReceita;
+  /** Retirada de sócio (pró-labore, lucros, adiantamento ou reembolso) (Parte 36). */
+  retirada_socio?: RetiradaSocio;
   origem_importacao?: OrigemImportacao;
   /** Competência (YYYY-MM) à qual este lançamento pertence (Parte 23B) */
   competencia?: string;
@@ -487,6 +489,17 @@ export interface SocioEmpresa {
   quotas?: number;
   /** Data do registro na Junta Comercial em que o sócio entrou (AAAA-MM-DD). */
   data_ingresso?: string;
+}
+
+/** Natureza da retirada de um sócio (Parte 36). */
+export type NaturezaRetirada = 'prolabore' | 'lucros' | 'adiantamento_lucros' | 'reembolso';
+
+/** Marca um lançamento de despesa como retirada de sócio. */
+export interface RetiradaSocio {
+  socio_nome: string;
+  natureza: NaturezaRetirada;
+  /** Ata ou combinado que aprovou a distribuição, quando ela não segue a participação dos sócios. */
+  deliberacao?: string;
 }
 
 /** Natureza da receita para separar comércio (venda de mercadoria) de serviço (Parte 35). */

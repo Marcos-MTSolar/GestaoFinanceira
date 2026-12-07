@@ -9,6 +9,7 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   Users,
+  UserCheck,
   SunMedium,
   BarChart3,
   BookOpen,
@@ -26,6 +27,7 @@ export type PaginaId =
   | 'receber'
   | 'funcionarios'
   | 'custosfixos'
+  | 'socios'
   | 'projetos'
   | 'relatorios'
   | 'cadastros'
@@ -67,6 +69,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'projetos', label: 'Projetos', icone: SunMedium },
     { id: 'funcionarios', label: 'Funcionários', icone: Users },
     { id: 'custosfixos', label: 'Custos Fixos', icone: CalendarClock },
+    { id: 'socios', label: 'Sócios', icone: UserCheck },
     { id: 'relatorios', label: 'Relatórios', icone: BarChart3 },
     { id: 'cadastros', label: 'Cadastros', icone: BookOpen },
     { id: 'configuracoes', label: 'Configurações', icone: Settings },

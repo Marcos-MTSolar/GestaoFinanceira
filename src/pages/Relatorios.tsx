@@ -52,6 +52,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../components/Modal';
 import { ItemManualBalanco, GrupoManualBalanco } from '../utils/balanco';
+import { retiradaForaDoResultado } from '../utils/retiradasSocios';
 
 // B1: Paletas de cores para gráficos de categoria (independentes da cor cadastrada)
 const PALETA_RECEITAS = ['#16A34A', '#2563EB', '#0891B2', '#CA8A04', '#7C3AED', '#0F766E', '#DB2777', '#475569'];
@@ -184,7 +185,7 @@ export const Relatorios: React.FC = () => {
 
   const dadosCategorias = useMemo(() => {
     const todos = dbService.getLancamentos().filter(
-      l => l.status === 'pago' && l.origem !== 'transferencia'
+      l => l.status === 'pago' && l.origem !== 'transferencia' && !retiradaForaDoResultado(l)
     );
     const categorias = dbService.getCategoriasUnicas();
 
