@@ -222,6 +222,8 @@ export interface Lancamento {
   origem: 'manual' | 'folha' | 'transferencia' | 'ajuste' | 'extrato' | 'importacao';
   funcionario_id?: string;
   folha_id?: string;
+  /** Natureza da receita: venda de mercadoria ou serviço (Parte 35). Obrigatória no faturamento de maquineta. */
+  natureza_receita?: NaturezaReceita;
   origem_importacao?: OrigemImportacao;
   /** Competência (YYYY-MM) à qual este lançamento pertence (Parte 23B) */
   competencia?: string;
@@ -481,7 +483,14 @@ export interface SocioEmpresa {
   /** Participação no capital, em %. */
   participacao_percentual: number;
   administrador: boolean;
+  /** Quotas do capital social (valor nominal R$ 1,00 cada, conforme o contrato). */
+  quotas?: number;
+  /** Data do registro na Junta Comercial em que o sócio entrou (AAAA-MM-DD). */
+  data_ingresso?: string;
 }
+
+/** Natureza da receita para separar comércio (venda de mercadoria) de serviço (Parte 35). */
+export type NaturezaReceita = 'venda' | 'servico';
 
 export type RegimeTributario = 'simples_nacional' | 'lucro_presumido' | 'lucro_real' | 'nao_informado';
 
@@ -501,6 +510,16 @@ export interface DadosCadastraisEmpresa {
   socios: SocioEmpresa[];
   observacoes?: string;
   atualizado_em?: string;
+  /** Registro na Junta Comercial (NIRE) e CEP da sede, do contrato social e do Cartão CNPJ (Parte 35). */
+  nire?: string;
+  cep?: string;
+  nome_empresarial_anterior?: string;
+  /** Data do registro da última alteração contratual (AAAA-MM-DD). */
+  ultima_alteracao_contratual?: string;
+  /** 'documentos' = veio do Cartão CNPJ/contrato social; 'usuario' = alguém editou na tela. */
+  origem?: 'documentos' | 'usuario';
+  /** Versão da carga dos documentos; sobe quando entram dados novos dos documentos. */
+  versao_documentos?: number;
 }
 
 /** Custo que a empresa paga todo mês, cadastrado manualmente (Parte 33). A folha entra automática, fora desta lista. */

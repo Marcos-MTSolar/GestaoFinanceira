@@ -113,6 +113,10 @@ export const DadosCadastraisEmpresa: React.FC<Props> = ({ empresa, dados, gravad
           <Item titulo="Regime tributário">{ROTULO_REGIME[dados.regime_tributario]}</Item>
           <Item titulo="Inscrição municipal">{dados.inscricao_municipal}</Item>
           {dados.situacao_cadastral && <Item titulo="Situação cadastral">{dados.situacao_cadastral}</Item>}
+          <Item titulo="NIRE (Junta Comercial)"><span className="font-num">{dados.nire}</span></Item>
+          <Item titulo="CEP da sede"><span className="font-num">{dados.cep ? `${dados.cep.slice(0, 2)}.${dados.cep.slice(2, 5)}-${dados.cep.slice(5)}` : ''}</span></Item>
+          <Item titulo="Nome anterior">{dados.nome_empresarial_anterior}</Item>
+          <Item titulo="Última alteração contratual">{dados.ultima_alteracao_contratual ? formatarDataBR(dados.ultima_alteracao_contratual) : ''}</Item>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
@@ -131,6 +135,10 @@ export const DadosCadastraisEmpresa: React.FC<Props> = ({ empresa, dados, gravad
           </div>
           <div><label className={rotulo}>Inscrição municipal</label><input className={campo} value={rascunho.inscricao_municipal ?? ''} onChange={(e) => atualizar({ inscricao_municipal: e.target.value })} /></div>
           <div><label className={rotulo}>Situação cadastral</label><input className={campo} value={rascunho.situacao_cadastral ?? ''} onChange={(e) => atualizar({ situacao_cadastral: e.target.value })} placeholder="Ex.: Ativa" /></div>
+          <div><label className={rotulo}>NIRE</label><input className={campo} inputMode="numeric" value={rascunho.nire ?? ''} onChange={(e) => atualizar({ nire: e.target.value })} /></div>
+          <div><label className={rotulo}>CEP da sede</label><input className={campo} inputMode="numeric" value={rascunho.cep ?? ''} onChange={(e) => atualizar({ cep: e.target.value })} /></div>
+          <div><label className={rotulo}>Nome empresarial anterior</label><input className={campo} value={rascunho.nome_empresarial_anterior ?? ''} onChange={(e) => atualizar({ nome_empresarial_anterior: e.target.value })} /></div>
+          <div><label className={rotulo}>Última alteração contratual</label><input type="date" className={campo} value={rascunho.ultima_alteracao_contratual ?? ''} onChange={(e) => atualizar({ ultima_alteracao_contratual: e.target.value })} /></div>
         </div>
       )}
 
@@ -178,7 +186,8 @@ export const DadosCadastraisEmpresa: React.FC<Props> = ({ empresa, dados, gravad
               {dados.socios.map((s) => (
                 <tr key={s.nome} className="border-b border-slate-50">
                   <td className="py-1.5 pr-3 font-semibold text-slate-800">{s.nome}</td>
-                  <td className="py-1.5 pr-3 font-num">{s.participacao_percentual}%</td>
+                  <td className="py-1.5 pr-3 font-num">{s.participacao_percentual}%{s.quotas != null ? ` • ${s.quotas.toLocaleString('pt-BR')} quotas` : ''}</td>
+                  <td className="py-1.5 pr-3 text-slate-500">{s.data_ingresso ? `entrou em ${formatarDataBR(s.data_ingresso)}` : ''}</td>
                   <td className="py-1.5 text-right">{s.administrador && <span className="text-[10px] font-bold text-[#003064] bg-[#FCBC00]/30 rounded-full px-2 py-0.5">Administrador</span>}</td>
                 </tr>
               ))}
@@ -190,6 +199,7 @@ export const DadosCadastraisEmpresa: React.FC<Props> = ({ empresa, dados, gravad
             {rascunho.socios.map((s, i) => (
               <div key={i} className="flex flex-wrap gap-2 items-center">
                 <input className={`${campo} flex-1 min-w-[200px]`} placeholder="Nome" value={s.nome} onChange={(e) => atualizar({ socios: rascunho.socios.map((x, j) => (j === i ? { ...x, nome: e.target.value } : x)) })} />
+                <input className={`${campo} max-w-[110px]`} inputMode="numeric" placeholder="Quotas" value={s.quotas ?? ''} onChange={(e) => atualizar({ socios: rascunho.socios.map((x, j) => (j === i ? { ...x, quotas: e.target.value === '' ? undefined : Number(e.target.value.replace(/\D/g, '')) } : x)) })} />
                 <input className={`${campo} max-w-[90px]`} inputMode="decimal" placeholder="%" value={s.participacao_percentual} onChange={(e) => atualizar({ socios: rascunho.socios.map((x, j) => (j === i ? { ...x, participacao_percentual: Number(e.target.value.replace(',', '.')) } : x)) })} />
                 <label className="flex items-center gap-1 text-xs text-slate-600">
                   <input type="checkbox" checked={s.administrador} onChange={(e) => atualizar({ socios: rascunho.socios.map((x, j) => (j === i ? { ...x, administrador: e.target.checked } : x)) })} /> Administrador

@@ -1,4 +1,5 @@
 import { ModalFaturamentoMaquineta } from '../components/ModalFaturamentoMaquineta';
+import { ROTULO_NATUREZA } from '../utils/naturezaReceita';
 import React, { useState, useEffect, useMemo } from 'react';
 import { dbService, subscribe } from '../services/storage';
 import { useAuth } from '../context/AuthContext';
@@ -7,6 +8,7 @@ import { formatarMoeda, formatarDataBR, estaAtrasado } from '../utils/formatters
 import { exportarLancamentosCSV } from '../utils/csvExporter';
 import {
   Lancamento,
+  NaturezaReceita,
   RecorrenciaLancamento,
   TipoLancamento,
   StatusLancamento,
@@ -135,6 +137,7 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
   const [contatoId, setContatoId] = useState('');
   const [projetoId, setProjetoId] = useState('');
   const [formaPagamento, setFormaPagamento] = useState<FormaPagamento>('PIX');
+  const [naturezaReceita, setNaturezaReceita] = useState<NaturezaReceita | ''>('');
   
   // Condição: 'nenhuma' | 'parcelado' | 'recorrente'
   const [modoCondicao, setModoCondicao] = useState<'nenhuma' | 'parcelado' | 'recorrente'>('nenhuma');
@@ -248,6 +251,7 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
     setContatoId('');
     setProjetoId('');
     setFormaPagamento('PIX');
+    setNaturezaReceita('');
     setModoCondicao('nenhuma');
     setTotalParcelas(2);
     setTipoRecorrencia('mensal');
@@ -274,6 +278,7 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
     setContatoId(l.contato_id || '');
     setProjetoId(l.projeto_id || '');
     setFormaPagamento(l.forma_pagamento);
+    setNaturezaReceita(l.natureza_receita || '');
     
     if (l.recorrencia === 'parcelado') {
       setModoCondicao('parcelado');
@@ -399,6 +404,7 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
           contato_id: contatoId || undefined,
           projeto_id: projetoId || undefined,
           forma_pagamento: formaPagamento,
+          ...(tipo === 'receita' && naturezaReceita ? { natureza_receita: naturezaReceita } : {}),
           recorrencia: 'parcelado',
           parcela_atual: i,
           total_parcelas: totalParcelas,
@@ -448,6 +454,7 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
         contato_id: contatoId || undefined,
         projeto_id: projetoId || undefined,
         forma_pagamento: formaPagamento,
+        ...(tipo === 'receita' && naturezaReceita ? { natureza_receita: naturezaReceita } : {}),
         recorrencia: tipoRecorrencia,
         grupo_recorrencia_id: recId,
         observacoes: observacoes || undefined,
@@ -528,6 +535,7 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
           contato_id: contatoId || undefined,
           projeto_id: projetoId || undefined,
           forma_pagamento: formaPagamento,
+          ...(tipo === 'receita' && naturezaReceita ? { natureza_receita: naturezaReceita } : {}),
           recorrencia: modoCondicao === 'parcelado' ? 'parcelado' : modoCondicao === 'recorrente' ? tipoRecorrencia : (lancamentoEditando?.recorrencia || 'nenhuma'),
           grupo_recorrencia_id: lancamentoEditando?.grupo_recorrencia_id,
           grupo_parcelas_id: lancamentoEditando?.grupo_parcelas_id,
@@ -1083,6 +1091,9 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
                         </div>
                         <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-0.5 flex-wrap">
                           <span className="capitalize">{l.forma_pagamento}</span>
+                          {l.tipo === 'receita' && l.natureza_receita && (
+                            <span className="bg-amber-50 text-amber-800 border border-amber-200/80 px-2 py-0.5 rounded text-[10px] font-semibold">{ROTULO_NATUREZA[l.natureza_receita]}</span>
+                          )}
                           {(l.origem === 'importacao' || l.origem_importacao) && (
                             <span
                               className="bg-purple-50 text-purple-800 border border-purple-200/80 px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 shadow-2xs"
@@ -1627,6 +1638,21 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
                 <option value="cheque">Cheque</option>
               </select>
             </div>
+
+            {tipo === 'receita' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Natureza da receita</label>
+                <select
+                  value={naturezaReceita}
+                  onChange={(e) => setNaturezaReceita(e.target.value as NaturezaReceita | '')}
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-[#003064]"
+                >
+                  <option value="">Não informada</option>
+                  <option value="venda">{ROTULO_NATUREZA.venda}</option>
+                  <option value="servico">{ROTULO_NATUREZA.servico}</option>
+                </select>
+              </div>
+            )}
 
             {/* Contato */}
             <div>

@@ -5,6 +5,7 @@ import { usePrivacy } from '../context/PrivacyContext';
 import { formatarMoeda, formatarDataBR, formatarCpfCnpj } from '../utils/formatters';
 import { Projeto, StatusProjeto, Lancamento, NotaFiscalProjeto } from '../types';
 import { resumirNotasFiscais, validarNotaFiscal } from '../utils/notasFiscais';
+import { ROTULO_TIPO_NOTA } from '../utils/naturezaReceita';
 import { Modal } from '../components/Modal';
 import {
   SunMedium,
@@ -377,7 +378,7 @@ export const Projetos: React.FC = () => {
                         <tr key={n.id} className={n.cancelada ? 'opacity-50 line-through' : ''}>
                           <td className="py-2 px-4 font-semibold">{n.numero}</td>
                           <td className="py-2 px-4">{formatarDataBR(n.data_emissao)}</td>
-                          <td className="py-2 px-4 capitalize">{n.tipo === 'servico' ? 'Serviço' : n.tipo === 'produto' ? 'Produto' : 'Mista'}</td>
+                          <td className="py-2 px-4">{ROTULO_TIPO_NOTA[n.tipo]}</td>
                           <td className="py-2 px-4 text-right font-num">{formatarValor(n.valor)}</td>
                         </tr>
                       ))}
@@ -807,7 +808,7 @@ export const Projetos: React.FC = () => {
               <select value={nfTipo} onChange={(e) => setNfTipo(e.target.value as NotaFiscalProjeto['tipo'])}
                 className="px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
                 <option value="servico">Serviço</option>
-                <option value="produto">Produto</option>
+                <option value="produto">Venda (mercadoria)</option>
                 <option value="mista">Mista</option>
               </select>
               <button type="button" onClick={adicionarNota} className="px-2 py-1.5 text-xs font-semibold bg-[#003064] text-white rounded-lg">+ Adicionar</button>
@@ -816,7 +817,7 @@ export const Projetos: React.FC = () => {
             {notas.map((n) => (
               <div key={n.id} className="flex items-center justify-between text-xs bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
                 <span className={n.cancelada ? 'line-through text-slate-400' : 'font-medium'}>
-                  NF {n.numero} • {formatarDataBR(n.data_emissao)} • {n.tipo === 'servico' ? 'Serviço' : n.tipo === 'produto' ? 'Produto' : 'Mista'}
+                  NF {n.numero} • {formatarDataBR(n.data_emissao)} • {ROTULO_TIPO_NOTA[n.tipo]}
                 </span>
                 <span className="flex items-center gap-3">
                   <span className="font-num font-bold">{formatarMoeda(n.valor)}</span>

@@ -19,12 +19,13 @@ igual(calcularLiquidoMaquineta(333.33, 3.99).liquido, 320.03, 'arredonda ao cent
 igual(calcularLiquidoMaquineta(-5, 3).liquido, 0, 'valor negativo vira zero');
 igual(calcularLiquidoMaquineta(100, 150).liquido, 0, 'taxa limitada a 100%');
 
-igual(validarFaturamentoMaquineta({ maquineta: mp, bruto: 100, dataVenda: '2026-12-01', categoriaId: 'x' }), null, 'válido');
+igual(validarFaturamentoMaquineta({ maquineta: mp, bruto: 100, dataVenda: '2026-12-01', categoriaId: 'x', natureza: 'servico' }), null, 'válido');
+igual(validarFaturamentoMaquineta({ maquineta: mp, bruto: 100, dataVenda: '2026-12-01', categoriaId: 'x' }), 'Informe se a receita foi venda ou serviço.', 'sem natureza é recusado (Parte 35)');
 igual(validarFaturamentoMaquineta({ bruto: 100, dataVenda: '2026-12-01', categoriaId: 'x' }), 'Escolha a maquineta.', 'sem maquineta');
 igual(validarFaturamentoMaquineta({ maquineta: { ...mp, conta_id: '' }, bruto: 100, dataVenda: '2026-12-01', categoriaId: 'x' })?.includes('conta bancária'), true, 'sem conta vinculada');
 igual(validarFaturamentoMaquineta({ maquineta: mp, bruto: 0, dataVenda: '2026-12-01', categoriaId: 'x' }), 'Informe o valor bruto do faturamento.', 'bruto zero');
 
-const l = montarLancamentoMaquineta({ maquineta: mp, dataVenda: '2026-12-01', dataCredito: '2026-12-02', bruto: 1000, categoriaId: 'cat-rec-1', idUnico: 'maq-teste' });
+const l = montarLancamentoMaquineta({ maquineta: mp, dataVenda: '2026-12-01', dataCredito: '2026-12-02', bruto: 1000, categoriaId: 'cat-rec-1', natureza: 'venda', idUnico: 'maq-teste' });
 igual(l.valor, 950.2, 'lançamento com valor líquido');
 igual(l.conta_id, 'conta-mp', 'na conta da maquineta');
 igual(l.status, 'pendente', 'pendente para conciliar com o extrato');
@@ -34,7 +35,7 @@ igual(l.valor_original, 1000, 'bruto em valor_original');
 igual(l.desconto, 49.8, 'taxa em desconto');
 igual(l.competencia, '2026-12', 'competência pela data da venda');
 igual(l.descricao, 'Maquineta Mercado Pago Point – faturamento 01/12/2026', 'descrição');
-const rec = montarLancamentoMaquineta({ maquineta: pg, dataVenda: '2026-12-03', bruto: 200, categoriaId: 'x', recebido: true, taxaPercentual: 0 });
+const rec = montarLancamentoMaquineta({ maquineta: pg, dataVenda: '2026-12-03', bruto: 200, categoriaId: 'x', natureza: 'venda', recebido: true, taxaPercentual: 0 });
 igual(rec.status, 'pago', 'recebido marca como pago');
 igual(rec.data_pagamento, '2026-12-03', 'pago na data do crédito');
 igual(rec.desconto, undefined, 'sem taxa não grava desconto');

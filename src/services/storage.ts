@@ -125,7 +125,7 @@ import {
 import { verificarAgendamentos } from '../utils/extrato/verificarAgendamentos';
 import { obterHojeISO } from '../utils/formatters';
 import { custosFixosPadrao } from '../utils/custosFixos';
-import { dadosCadastraisPadrao } from '../utils/dadosEmpresa';
+import { dadosCadastraisPadrao, VERSAO_DOCUMENTOS } from '../utils/dadosEmpresa';
 
 // Nomes das coleções do Firestore
 const FIRESTORE_COLLECTIONS = {
@@ -1372,20 +1372,26 @@ export const dbService = {
   },
 
   /** Grava os dados cadastrais. Só roda depois do carregamento e para administrador. */
-  saveDadosCadastrais(dados: DadosCadastraisEmpresa): boolean {
+  saveDadosCadastrais(dados: DadosCadastraisEmpresa, origem: 'documentos' | 'usuario' = 'usuario'): boolean {
     if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
-    this.saveConfiguracoes({ ...this.getConfiguracoes(), dados_cadastrais: { ...dados, atualizado_em: new Date().toISOString() } });
+    this.saveConfiguracoes({ ...this.getConfiguracoes(), dados_cadastrais: { ...dados, origem, atualizado_em: new Date().toISOString() } });
     return true;
   },
 
   /**
-   * Grava os dados dos documentos uma única vez, quando o documento de configurações existe e ainda não tem o campo.
-   * Não altera nada se já foram gravados, nem quando o documento ainda não existe.
+   * Grava os dados dos documentos quando o documento de configurações existe e ainda não tem o campo,
+   * ou quando a carga gravada é de uma versão mais antiga e ninguém editou na tela (origem diferente de 'usuario').
+   * Nunca sobrescreve dados editados por um usuário.
    */
   garantirDadosCadastraisPadrao(): boolean {
     if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
-    if (!cacheConfiguracoes || cacheConfiguracoes.dados_cadastrais) return false;
-    return this.saveDadosCadastrais(dadosCadastraisPadrao());
+    if (!cacheConfiguracoes) return false;
+    const atual = cacheConfiguracoes.dados_cadastrais;
+    if (!atual) return this.saveDadosCadastrais(dadosCadastraisPadrao(), 'documentos');
+    if (atual.origem !== 'usuario' && (atual.versao_documentos ?? 1) < VERSAO_DOCUMENTOS) {
+      return this.saveDadosCadastrais(dadosCadastraisPadrao(), 'documentos');
+    }
+    return false;
   },
 
   // Funcionários

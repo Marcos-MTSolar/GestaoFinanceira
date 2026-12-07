@@ -1,7 +1,8 @@
 // MT Solar - Gestão Financeira
 // Faturamento de maquinetas (cartão): bruto, taxa e líquido que cai na conta vinculada (Parte 30).
 
-import type { Lancamento, Maquineta } from '../types';
+import type { Lancamento, Maquineta, NaturezaReceita } from '../types';
+import { validarNatureza } from './naturezaReceita';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -28,6 +29,8 @@ export interface ParamsFaturamentoMaquineta {
   /** Quando omitido, usa a taxa cadastrada na maquineta. */
   taxaPercentual?: number;
   categoriaId: string;
+  /** Venda de mercadoria ou serviço (obrigatório). */
+  natureza: NaturezaReceita;
   projetoId?: string;
   observacoes?: string;
   /** Já caiu no banco? Padrão: não (fica pendente para conciliar com o extrato). */
@@ -35,12 +38,14 @@ export interface ParamsFaturamentoMaquineta {
   idUnico?: string;
 }
 
-export function validarFaturamentoMaquineta(p: Pick<ParamsFaturamentoMaquineta, 'bruto' | 'dataVenda' | 'categoriaId'> & { maquineta?: Maquineta }): string | null {
+export function validarFaturamentoMaquineta(p: Pick<ParamsFaturamentoMaquineta, 'bruto' | 'dataVenda' | 'categoriaId'> & { maquineta?: Maquineta; natureza?: string }): string | null {
   if (!p.maquineta) return 'Escolha a maquineta.';
   if (!p.maquineta.conta_id) return 'Esta maquineta não tem conta bancária vinculada. Ajuste o cadastro em Configurações.';
   if (!(p.bruto > 0)) return 'Informe o valor bruto do faturamento.';
   if (!p.dataVenda) return 'Informe a data.';
   if (!p.categoriaId) return 'Escolha a categoria da receita.';
+  const n = validarNatureza(p.natureza);
+  if (n) return n;
   return null;
 }
 
@@ -63,6 +68,7 @@ export function montarLancamentoMaquineta(p: ParamsFaturamentoMaquineta): Lancam
     conta_id: p.maquineta.conta_id,
     categoria_id: p.categoriaId,
     projeto_id: p.projetoId,
+    natureza_receita: p.natureza,
     forma_pagamento: 'cartao',
     recorrencia: 'nenhuma',
     origem: 'manual',
@@ -80,6 +86,8 @@ export function montarLancamentoMaquineta(p: ParamsFaturamentoMaquineta): Lancam
 }
 
 export interface ResumoMaquinetas {
+  /** Bruto por natureza; faturamentos antigos, sem natureza, ficam em semNatureza. */
+  porNatureza: { venda: number; servico: number; semNatureza: number };
   totalBruto: number;
   totalTaxas: number;
   totalLiquido: number;
@@ -88,7 +96,7 @@ export interface ResumoMaquinetas {
 
 /** Soma o faturamento de maquinetas num período (data da venda), ignorando cancelados. */
 export function resumirFaturamentoMaquinetas(lancamentos: Lancamento[], inicio?: string, fim?: string): ResumoMaquinetas {
-  const res: ResumoMaquinetas = { totalBruto: 0, totalTaxas: 0, totalLiquido: 0, porMaquineta: {} };
+  const res: ResumoMaquinetas = { porNatureza: { venda: 0, servico: 0, semNatureza: 0 }, totalBruto: 0, totalTaxas: 0, totalLiquido: 0, porMaquineta: {} };
   for (const l of lancamentos) {
     if (!l.maquineta || l.status === 'cancelado') continue;
     const dv = l.maquineta.data_venda;
@@ -99,6 +107,8 @@ export function resumirFaturamentoMaquinetas(lancamentos: Lancamento[], inicio?:
     m.taxas = r2(m.taxas + l.maquineta.taxa_valor);
     m.liquido = r2(m.liquido + l.valor);
     m.quantidade += 1;
+    const nat = l.natureza_receita === 'venda' || l.natureza_receita === 'servico' ? l.natureza_receita : 'semNatureza';
+    res.porNatureza[nat] = r2(res.porNatureza[nat] + l.maquineta.valor_bruto);
     res.totalBruto = r2(res.totalBruto + l.maquineta.valor_bruto);
     res.totalTaxas = r2(res.totalTaxas + l.maquineta.taxa_valor);
     res.totalLiquido = r2(res.totalLiquido + l.valor);

@@ -3,6 +3,8 @@ import { dbService } from '../services/storage';
 import { Modal } from './Modal';
 import { calcularLiquidoMaquineta, montarLancamentoMaquineta, validarFaturamentoMaquineta } from '../utils/maquineta';
 import { formatarMoeda } from '../utils/formatters';
+import { ROTULO_NATUREZA } from '../utils/naturezaReceita';
+import type { NaturezaReceita } from '../types';
 
 interface Props {
   isOpen: boolean;
@@ -22,6 +24,7 @@ export const ModalFaturamentoMaquineta: React.FC<Props> = ({ isOpen, onClose }) 
   const [bruto, setBruto] = useState('');
   const [taxa, setTaxa] = useState('');
   const [categoriaId, setCategoriaId] = useState('');
+  const [natureza, setNatureza] = useState<NaturezaReceita | ''>('');
   const [recebido, setRecebido] = useState(false);
   const [erro, setErro] = useState('');
 
@@ -31,12 +34,12 @@ export const ModalFaturamentoMaquineta: React.FC<Props> = ({ isOpen, onClose }) 
 
   const salvar = (e: React.FormEvent) => {
     e.preventDefault();
-    const msg = validarFaturamentoMaquineta({ maquineta, bruto: Number(bruto) || 0, dataVenda, categoriaId });
-    if (msg || !maquineta) return setErro(msg || 'Escolha a maquineta.');
+    const msg = validarFaturamentoMaquineta({ maquineta, bruto: Number(bruto) || 0, dataVenda, categoriaId, natureza });
+    if (msg || !maquineta || !natureza) return setErro(msg || 'Escolha a maquineta.');
     dbService.saveLancamento(
-      montarLancamentoMaquineta({ maquineta, dataVenda, dataCredito, bruto: Number(bruto), taxaPercentual: taxaEfetiva, categoriaId, recebido })
+      montarLancamentoMaquineta({ maquineta, dataVenda, dataCredito, bruto: Number(bruto), taxaPercentual: taxaEfetiva, categoriaId, natureza, recebido })
     );
-    setBruto(''); setTaxa(''); setErro('');
+    setBruto(''); setTaxa(''); setNatureza(''); setErro('');
     onClose();
   };
 
@@ -77,6 +80,17 @@ export const ModalFaturamentoMaquineta: React.FC<Props> = ({ isOpen, onClose }) 
               <option value="">Selecione…</option>
               {categorias.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
             </select>
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Natureza da receita *</label>
+            <div className="grid grid-cols-2 gap-2">
+              {(['venda', 'servico'] as NaturezaReceita[]).map((n) => (
+                <label key={n} className={`flex items-center gap-2 px-3 py-2 border rounded-xl cursor-pointer ${natureza === n ? 'border-[#003064] bg-blue-50/60 font-semibold' : 'border-slate-300'}`}>
+                  <input type="radio" name="natureza" checked={natureza === n} onChange={() => setNatureza(n)} /> {ROTULO_NATUREZA[n]}
+                </label>
+              ))}
+            </div>
+            <p className="text-[10px] text-slate-500 mt-1">Se a passagem no cartão misturou kit e instalação, registre dois faturamentos, um de cada natureza.</p>
           </div>
           <label className="flex items-center gap-2 font-medium text-slate-700">
             <input type="checkbox" checked={recebido} onChange={(e) => setRecebido(e.target.checked)} /> Já caiu no banco (marcar como recebido)

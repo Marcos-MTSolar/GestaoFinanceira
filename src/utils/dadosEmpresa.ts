@@ -70,12 +70,22 @@ export const ROTULO_REGIME: Record<RegimeTributario, string> = {
 
 const cnae = (codigo: string, descricao: string): CnaeEmpresa => ({ codigo, descricao });
 
-/** Dados lidos do Cartão CNPJ, do contrato social e da inscrição estadual enviados em dezembro de 2026. */
+/** Versão da carga dos documentos. Sobe quando entram dados novos do Cartão CNPJ ou do contrato social. */
+export const VERSAO_DOCUMENTOS = 2;
+
+/** Dados do Cartão CNPJ (emitido em 10/11/2026) e do contrato social consolidado (registrado na JUCEPE em 10/07/2025). */
 export function dadosCadastraisPadrao(): DadosCadastraisEmpresa {
   return {
-    natureza_juridica: 'Sociedade Empresária Limitada',
+    natureza_juridica: 'Sociedade Empresária Limitada (206-2)',
     porte: 'ME',
     data_abertura: '2023-08-07',
+    situacao_cadastral: 'Ativa',
+    nire: '26203118288',
+    cep: '54410310',
+    nome_empresarial_anterior: 'M A S DO NASCIMENTO LTDA',
+    ultima_alteracao_contratual: '2025-07-10',
+    origem: 'documentos',
+    versao_documentos: VERSAO_DOCUMENTOS,
     capital_social: 100000,
     regime_tributario: 'simples_nacional',
     cnae_principal: cnae('4742300', 'Comércio varejista de material elétrico'),
@@ -85,21 +95,24 @@ export function dadosCadastraisPadrao(): DadosCadastraisEmpresa {
       cnae('4221902', 'Construção de estações e redes de distribuição de energia elétrica'),
       cnae('4221903', 'Manutenção de redes de distribuição de energia elétrica'),
       cnae('4321500', 'Instalação e manutenção elétrica'),
-      cnae('4669999', 'Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente'),
+      cnae('4669999', 'Comércio atacadista de outras máquinas e equipamentos não especificados anteriormente; partes e peças'),
       cnae('7112000', 'Serviços de engenharia'),
       cnae('7319002', 'Promoção de vendas'),
-      cnae('7739099', 'Aluguel de outras máquinas e equipamentos comerciais e industriais, sem operador'),
+      cnae('7739099', 'Aluguel de outras máquinas e equipamentos comerciais e industriais não especificados anteriormente, sem operador'),
       cnae('9521500', 'Reparação e manutenção de equipamentos eletroeletrônicos de uso pessoal e doméstico'),
     ],
     socios: [
-      { nome: 'Marcos Aurelio Silva do Nascimento', participacao_percentual: 50, administrador: true },
-      { nome: 'Tiago Henrique Pereira dos Santos', participacao_percentual: 50, administrador: false },
+      { nome: 'Marcos Aurelio Silva do Nascimento', participacao_percentual: 50, administrador: true, quotas: 50000 },
+      { nome: 'Tiago Henrique Pereira dos Santos', participacao_percentual: 50, administrador: false, quotas: 50000, data_ingresso: '2025-07-10' },
     ],
     observacoes:
-      'Pró-labore definido de comum acordo entre os sócios (contrato social). ' +
-      'Regime: o app assume Simples Nacional porque a empresa paga DAS; confirmar com o contador na Consulta Optantes do Simples. ' +
-      'A consulta da inscrição estadual de 10/08/2023 ainda trazia a razão social antiga (M A S DO NASCIMENTO LTDA, fantasia PRO ELETRICA), regime NORMAL e atividade 47.52-1-00: conferir e atualizar na SEFAZ-PE. ' +
-      'As descrições dos CNAEs seguem a tabela do IBGE; conferir com o Cartão CNPJ.',
+      'Alteração contratual registrada na JUCEPE em 10/07/2025 (NIRE 26203118288): trocou o nome de M A S DO NASCIMENTO LTDA para o atual, mudou a sede e admitiu o sócio Tiago, que recebeu 50.000 quotas de Marcos (quotas de R$ 1,00). ' +
+      'Administração isolada do sócio Marcos; ele não pode onerar nem vender imóveis da empresa sem autorização do outro sócio. ' +
+      'Pró-labore (cláusula décima): retirada mensal do administrador, em valor definido de comum acordo entre os sócios. O contrato cita pró-labore só para o administrador; confirmar com o contador a situação do Tiago. ' +
+      'Lucros (cláusula décima primeira): podem ser distribuídos em qualquer período do ano, inclusive antes de apurar o resultado, e podem não seguir a participação de cada sócio se os sócios aprovarem. O exercício termina em 31/12 e as contas são deliberadas em até quatro meses. ' +
+      'Cartão CNPJ emitido em 10/11/2026: situação ativa, porte ME, alvarás e licenças dispensados para as atividades. ' +
+      'Regime: o contrato só declara o enquadramento como ME (LC 123); o app assume Simples Nacional porque a empresa paga DAS. Confirmar a opção na Consulta Optantes do Simples. ' +
+      'A inscrição estadual consultada em 10/08/2023 estava no nome antigo (fantasia PRO ELETRICA), com regime NORMAL e CNAE 47.52-1-00: conferir e atualizar na SEFAZ-PE.',
   };
 }
 
@@ -110,6 +123,8 @@ export function validarDadosCadastrais(d: DadosCadastraisEmpresa): string[] {
     erros.push('Data de abertura inválida.');
   }
   if (!(d.capital_social >= 0)) erros.push('Capital social não pode ser negativo.');
+  if (d.nire && somenteDigitos(d.nire).length !== 11) erros.push('O NIRE tem 11 dígitos.');
+  if (d.cep && somenteDigitos(d.cep).length !== 8) erros.push('O CEP tem 8 dígitos.');
   if (somenteDigitos(d.cnae_principal.codigo).length !== 7) erros.push('O CNAE principal precisa ter 7 dígitos (ex.: 47.42-3-00).');
   const secInvalido = d.cnaes_secundarios.find((c) => somenteDigitos(c.codigo).length !== 7);
   if (secInvalido) erros.push(`CNAE secundário inválido: ${secInvalido.codigo || '(vazio)'}.`);
@@ -120,6 +135,10 @@ export function validarDadosCadastrais(d: DadosCadastraisEmpresa): string[] {
     const soma = Math.round(d.socios.reduce((a, s) => a + (Number(s.participacao_percentual) || 0), 0) * 100) / 100;
     if (Math.abs(soma - 100) > 0.01) erros.push(`A participação dos sócios soma ${soma}%, e deveria somar 100%.`);
     if (!d.socios.some((s) => s.administrador)) erros.push('Marque ao menos um sócio como administrador.');
+    if (d.socios.every((s) => s.quotas != null)) {
+      const totalQuotas = d.socios.reduce((a, s) => a + (Number(s.quotas) || 0), 0);
+      if (totalQuotas !== d.capital_social) erros.push(`As quotas somam ${totalQuotas}, mas o capital social é ${d.capital_social} (quotas de R$ 1,00).`);
+    }
   }
   return erros;
 }
