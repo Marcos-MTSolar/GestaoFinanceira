@@ -258,6 +258,8 @@ export interface Lancamento {
   natureza_receita?: NaturezaReceita;
   /** Retirada de sócio (pró-labore, lucros, adiantamento ou reembolso) (Parte 36). */
   retirada_socio?: RetiradaSocio;
+  /** O usuário conferiu um pagamento a sócio e disse que NÃO é retirada; some da lista de sugestões (Parte 41). */
+  retirada_descartada?: boolean;
   /** Compra, custo ou venda de um veículo ou equipamento (Parte 37). */
   ativo_ref?: AtivoRef;
   /** Guarda a categoria que o lançamento tinha antes da revisão em lote, para poder desfazer (Parte 39). */

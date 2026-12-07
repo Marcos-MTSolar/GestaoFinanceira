@@ -1626,6 +1626,16 @@ export const dbService = {
     return true;
   },
 
+  /** Diz que um pagamento a sócio NÃO é retirada: some das sugestões. Não muda categoria nem valores. */
+  descartarSugestaoRetirada(lancamentoId: string): boolean {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return false;
+    const l = cacheLancamentos.find((x) => x.id === lancamentoId);
+    if (!l || l.tipo !== 'despesa') return false;
+    this.saveLancamento({ ...l, retirada_descartada: true });
+    this.registrarAlteracao('sistema', 'edicao', 'Pagamento a sócio conferido: não é retirada', `${l.descricao} • R$ ${l.valor.toFixed(2)}`);
+    return true;
+  },
+
   /** Tira a marca de retirada (a categoria continua a que estava; mude em Lançamentos se precisar). */
   desmarcarRetirada(lancamentoId: string): boolean {
     if (!isCarregadoState || !this.isUsuarioAdmin()) return false;

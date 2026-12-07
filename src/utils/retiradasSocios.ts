@@ -3,6 +3,7 @@
 // Funções puras: a tela e o armazenamento só chamam estas funções.
 
 import type { Funcionario, Lancamento, NaturezaRetirada, RetiradaSocio, SocioEmpresa } from '../types';
+import { extrairNomeEMensagemPix } from './extrato/mensagemPix';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -226,30 +227,94 @@ export function compararLucrosComResultado(lucrosDistribuidos: number, resultado
   return { excede: excedente > 0.005, excedente };
 }
 
+/**
+ * O que a descrição diz sobre um pagamento a sócio (Parte 41):
+ * - retirada: a descrição fala de pró-labore, lucros, adiantamento, retirada, despesa pessoal, reembolso etc.;
+ * - outro_motivo: a descrição fala de outra coisa (ex.: "pagamento do cartao", "despesas do interior");
+ * - sem_descricao: não há descrição útil (só o nome do sócio, ou só "despesas"/"pagamento"); precisa ser conferido.
+ */
+export type MotivoRepasse = 'retirada' | 'outro_motivo' | 'sem_descricao';
+
 export interface CandidatoRetirada {
   lancamento: Lancamento;
   socio: SocioEmpresa;
   confianca: 'alta' | 'baixa';
   sugestao?: NaturezaRetirada;
+  motivo: MotivoRepasse;
+  /** O que sobrou da descrição depois de tirar o nome do sócio e palavras sem significado (para mostrar na tela). */
+  descricaoLida: string;
 }
 
 const textoDoLancamento = (l: Lancamento) =>
   [l.descricao, l.observacoes, l.origem_importacao?.contraparte, l.origem_importacao?.descricao_original, l.origem_importacao?.detalhes].filter(Boolean).join(' ');
 
-/** Despesas pagas que parecem ser dinheiro enviado a um sócio e ainda não foram marcadas como retirada. */
+const RE_RETIRADA = /\b(?:PRO ?LABORE|LUCROS?|ADIANT\w*|RETIRADAS?|DISTRIBUI\w*|DIVIDENDOS?|PESSOA(?:L|IS)|REEMBOLSO|DEVOLU\w*|SALARIO)\b/;
+
+/** Palavras que não dizem o motivo do pagamento. */
+const RUIDO = new Set([
+  'PIX', 'ENVIADO', 'ENVIADA', 'RECEBIDO', 'RECEBIDA', 'TRANSFERENCIA', 'TRANSF', 'TED', 'DOC', 'PAGAMENTO', 'PAGAMENTOS', 'PAG', 'PGTO',
+  'PARA', 'DE', 'DA', 'DO', 'DOS', 'DAS', 'E', 'A', 'O', 'EM', 'NO', 'NA', 'REFERENTE', 'REF', 'DESPESA', 'DESPESAS', 'VALOR', 'SOCIO', 'EMIT', 'OUTRA', 'IF',
+]);
+
+/** Texto digitado pelo usuário: mensagem do Pix (Sicoob) ou, na falta dela, a descrição do lançamento. */
+function textoDeDescricao(l: Lancamento): string {
+  const det = l.origem_importacao?.detalhes ?? /Detalhes do banco:\s*([^•]+)/.exec(l.observacoes ?? '')?.[1]?.trim();
+  if (det) {
+    const pix = extrairNomeEMensagemPix(det);
+    if (pix.nome !== undefined) return pix.mensagem ?? '';
+  }
+  // Lançamento importado: observações só têm dados técnicos do banco, não servem como descrição.
+  const importado = !!l.origem_importacao || l.origem === 'extrato' || l.origem === 'importacao';
+  return importado ? l.descricao ?? '' : [l.descricao, l.observacoes].filter(Boolean).join(' ');
+}
+
+/** Lê a descrição de um pagamento a sócio e diz se é retirada, outro motivo ou sem descrição. */
+export function classificarMotivoRepasse(l: Lancamento, socios: SocioEmpresa[]): { motivo: MotivoRepasse; descricaoLida: string; sugestao?: NaturezaRetirada } {
+  const norm = normalizarNome(textoDeDescricao(l));
+  const tokensNome = socios.flatMap((s) => tokens(s.nome));
+  // Nome do sócio (inclusive cortado pelo banco, como "PEREIRA D") não é descrição.
+  const restantes = norm
+    .split(' ')
+    .filter((t) => t && !RUIDO.has(t) && t.length > 1 && !tokensNome.some((n) => n.startsWith(t)));
+  const descricaoLida = restantes.join(' ').toLowerCase();
+  if (RE_RETIRADA.test(norm)) {
+    const sugestao: NaturezaRetirada | undefined = /PRO ?LABORE|SALARIO/.test(norm)
+      ? 'prolabore'
+      : /ADIANT/.test(norm)
+        ? 'adiantamento_lucros'
+        : /LUCRO|DISTRIBUI|DIVIDENDO/.test(norm)
+          ? 'lucros'
+          : /REEMBOLSO|DEVOLU/.test(norm)
+            ? 'reembolso'
+            : undefined;
+    return { motivo: 'retirada', descricaoLida: descricaoLida || norm.toLowerCase(), sugestao };
+  }
+  if (restantes.length === 0) return { motivo: 'sem_descricao', descricaoLida: '' };
+  return { motivo: 'outro_motivo', descricaoLida };
+}
+
+/**
+ * Despesas pagas que têm o nome de um sócio, ainda não marcadas como retirada. Cada uma vem com o motivo lido da descrição:
+ * a tela mostra as que "parecem retirada", separa as "sem descrição" para conferência e esconde as de "outro motivo".
+ * Lançamentos que o usuário já disse que não são retirada (retirada_descartada) ficam de fora.
+ */
 export function sugerirRetiradas(lancamentos: Lancamento[], socios: SocioEmpresa[], funcionarios: Funcionario[]): CandidatoRetirada[] {
   const saida: CandidatoRetirada[] = [];
   for (const l of lancamentos) {
     if (l.tipo !== 'despesa' || l.status !== 'pago' || l.origem === 'transferencia' || l.origem === 'folha') continue;
+    if (l.retirada_descartada) continue;
     if (identificarRetirada(l, socios, funcionarios)) continue;
-    const texto = textoDoLancamento(l);
-    const c = casarSocio(texto, socios, funcionarios);
+    const c = casarSocio(textoDoLancamento(l), socios, funcionarios);
     if (!c) continue;
-    const t = normalizarNome(texto);
-    const sugestao: NaturezaRetirada | undefined = /PRO ?LABORE/.test(t) ? 'prolabore' : /ADIANT/.test(t) ? 'adiantamento_lucros' : /LUCRO/.test(t) ? 'lucros' : undefined;
-    saida.push({ lancamento: l, socio: c.socio, confianca: c.confianca, sugestao });
+    const { motivo, descricaoLida, sugestao } = classificarMotivoRepasse(l, socios);
+    saida.push({ lancamento: l, socio: c.socio, confianca: c.confianca, sugestao, motivo, descricaoLida });
   }
-  return saida.sort((a, b) => (a.confianca === b.confianca ? (b.lancamento.data_pagamento || '').localeCompare(a.lancamento.data_pagamento || '') : a.confianca === 'alta' ? -1 : 1));
+  const peso = (m: MotivoRepasse) => (m === 'retirada' ? 0 : m === 'sem_descricao' ? 1 : 2);
+  return saida.sort((a, b) => {
+    if (a.motivo !== b.motivo) return peso(a.motivo) - peso(b.motivo);
+    if (a.confianca !== b.confianca) return a.confianca === 'alta' ? -1 : 1;
+    return (b.lancamento.data_pagamento || '').localeCompare(a.lancamento.data_pagamento || '');
+  });
 }
 
 export interface ParamsRetirada {
