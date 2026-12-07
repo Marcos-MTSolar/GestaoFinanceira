@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { dbService } from '../services/storage';
 import { Modal } from './Modal';
+import { ModalPagamentoJaImportado, type ItemConferencia } from './ModalPagamentoJaImportado';
 import { calcularLiquidoMaquineta, montarLancamentoMaquineta, validarFaturamentoMaquineta } from '../utils/maquineta';
 import { formatarMoeda } from '../utils/formatters';
 import { ROTULO_NATUREZA } from '../utils/naturezaReceita';
@@ -27,23 +28,41 @@ export const ModalFaturamentoMaquineta: React.FC<Props> = ({ isOpen, onClose }) 
   const [natureza, setNatureza] = useState<NaturezaReceita | ''>('');
   const [recebido, setRecebido] = useState(false);
   const [erro, setErro] = useState('');
+  // Parte 42: o crédito marcado como recebido já aparece no extrato importado?
+  const [conferencia, setConferencia] = useState<ItemConferencia[] | null>(null);
 
   const maquineta = maquinetas.find((m) => m.id === maquinetaId);
   const taxaEfetiva = taxa !== '' ? Number(taxa) || 0 : maquineta?.taxa_percentual ?? 0;
   const calc = useMemo(() => calcularLiquidoMaquineta(Number(bruto) || 0, taxaEfetiva), [bruto, taxaEfetiva]);
 
-  const salvar = (e: React.FormEvent) => {
-    e.preventDefault();
+  const salvar = (e: React.FormEvent | null, decisao?: { importadoId: string | null }) => {
+    e?.preventDefault();
     const msg = validarFaturamentoMaquineta({ maquineta, bruto: Number(bruto) || 0, dataVenda, categoriaId, natureza });
     if (msg || !maquineta || !natureza) return setErro(msg || 'Escolha a maquineta.');
-    dbService.saveLancamento(
-      montarLancamentoMaquineta({ maquineta, dataVenda, dataCredito, bruto: Number(bruto), taxaPercentual: taxaEfetiva, categoriaId, natureza, recebido })
-    );
+    if (recebido && !decisao) {
+      const achados = dbService.buscarPagamentosImportados({
+        tipo: 'receita',
+        valor: calc.liquido,
+        valoresAlternativos: [calc.bruto],
+        data: dataCredito || dataVenda,
+        contaId: maquineta.conta_id,
+        descricao: maquineta.nome,
+      });
+      if (achados.length > 0) {
+        setConferencia([{ chave: 'maquineta', titulo: `Maquineta ${maquineta.nome}`, valor: calc.liquido, data: dataCredito || dataVenda, correspondencias: achados }]);
+        return;
+      }
+    }
+    const lanc = montarLancamentoMaquineta({ maquineta, dataVenda, dataCredito, bruto: Number(bruto), taxaPercentual: taxaEfetiva, categoriaId, natureza, recebido });
+    dbService.saveLancamento(lanc);
+    if (decisao?.importadoId) dbService.vincularPagamentoAoImportado(lanc.id, decisao.importadoId);
+    setConferencia(null);
     setBruto(''); setTaxa(''); setNatureza(''); setErro('');
     onClose();
   };
 
   return (
+    <>
     <Modal isOpen={isOpen} onClose={onClose} title="Faturamento da maquineta" subtitle="Cria a receita líquida na conta vinculada à maquineta">
       {maquinetas.length === 0 ? (
         <p className="text-xs text-slate-600">Cadastre uma maquineta e o banco dela em Configurações → Maquinetas antes de informar o faturamento.</p>
@@ -106,5 +125,13 @@ export const ModalFaturamentoMaquineta: React.FC<Props> = ({ isOpen, onClose }) 
         </form>
       )}
     </Modal>
+    {conferencia && (
+      <ModalPagamentoJaImportado
+        itens={conferencia}
+        onCancelar={() => setConferencia(null)}
+        onConfirmar={(decisoes) => salvar(null, { importadoId: decisoes['maquineta'] ?? null })}
+      />
+    )}
+    </>
   );
 };

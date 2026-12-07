@@ -311,6 +311,11 @@ export interface RegistroImportacao {
     dataPagamentoAnterior?: string | null;
     contaIdAnterior?: string;
     agendamentoAnterior?: AgendamentoLancamento;
+    /** Parte 42: valores antes de ligar o pagamento do app ao lançamento do extrato (para o desfazer devolver tudo). */
+    valorAnterior?: number;
+    valorOriginalAnterior?: number | null;
+    jurosMultaAnterior?: number | null;
+    descontoAnterior?: number | null;
   }>;
   /** Armazena os valores anteriores caso o saldo inicial da conta tenha sido ajustado neste lote (para restauração em desfazer) */
   saldoInicialAnteriorConta?: number;

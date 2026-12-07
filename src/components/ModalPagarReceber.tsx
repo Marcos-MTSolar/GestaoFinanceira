@@ -3,6 +3,7 @@ import { Lancamento, ContaBancaria } from '../types';
 import { dbService } from '../services/storage';
 import { formatarMoeda, formatarDataBR } from '../utils/formatters';
 import { Modal } from './Modal';
+import { ModalPagamentoJaImportado, type DecisoesConferencia, type ItemConferencia } from './ModalPagamentoJaImportado';
 import {
   Wallet,
   AlertTriangle,
@@ -49,6 +50,8 @@ export const ModalPagarReceber: React.FC<ModalPagarReceberProps> = ({
   const [desconto, setDesconto] = useState('0');
   const [confirmouChequeEspecial, setConfirmouChequeEspecial] = useState(false);
   const [apenasAgendadoNoBanco, setApenasAgendadoNoBanco] = useState(false);
+  // Parte 42: pagamentos que talvez já estejam no extrato importado
+  const [conferencia, setConferencia] = useState<ItemConferencia[] | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -58,6 +61,7 @@ export const ModalPagarReceber: React.FC<ModalPagarReceberProps> = ({
       setDesconto('0');
       setConfirmouChequeEspecial(false);
       setApenasAgendadoNoBanco(false);
+      setConferencia(null);
     }
   }, [isOpen, contaPadraoId]);
 
@@ -132,13 +136,49 @@ export const ModalPagarReceber: React.FC<ModalPagarReceberProps> = ({
       return;
     }
 
-    if (isLote) {
-      dbService.liquidarLancamentosEmLote({
-        ids: lancamentosAlvo.map((l) => l.id),
+    // Parte 42: antes de baixar, confere se o banco já mostra este pagamento (extrato importado)
+    const usados: string[] = [];
+    const itens: ItemConferencia[] = [];
+    for (const l of lancamentosAlvo) {
+      const valor = isLote ? l.valor : valorFinalTotal;
+      const achados = dbService.buscarPagamentosImportados({
+        tipo: l.tipo,
+        valor,
+        valoresAlternativos: [l.valor],
+        data: dataPagamento,
+        dataVencimento: l.data_vencimento,
         contaId: contaEfetivaId,
-        dataPagamento,
+        descricao: l.descricao,
+        ignorarIds: [l.id, ...usados],
       });
-    } else {
+      if (achados.length === 0) continue;
+      if (achados[0].forte) usados.push(achados[0].lancamento.id);
+      itens.push({ chave: l.id, titulo: l.descricao, valor, data: dataPagamento, correspondencias: achados });
+    }
+    if (itens.length > 0) {
+      setConferencia(itens);
+      return;
+    }
+    baixar({});
+  };
+
+  // Faz a baixa. Quando a pessoa confirmou que o pagamento já está no extrato, liga ao lançamento do banco em vez de criar outro.
+  const baixar = (decisoes: DecisoesConferencia) => {
+    const semVinculo = lancamentosAlvo.filter((l) => !decisoes[l.id]);
+    for (const l of lancamentosAlvo) {
+      const importadoId = decisoes[l.id];
+      if (importadoId) dbService.vincularPagamentoAoImportado(l.id, importadoId);
+    }
+
+    if (isLote) {
+      if (semVinculo.length > 0) {
+        dbService.liquidarLancamentosEmLote({
+          ids: semVinculo.map((l) => l.id),
+          contaId: contaEfetivaId,
+          dataPagamento,
+        });
+      }
+    } else if (semVinculo.length === 1) {
       dbService.liquidarLancamento({
         id: lancamentosAlvo[0].id,
         contaId: contaEfetivaId,
@@ -149,11 +189,13 @@ export const ModalPagarReceber: React.FC<ModalPagarReceberProps> = ({
       });
     }
 
+    setConferencia(null);
     onSucesso();
     onClose();
   };
 
   return (
+    <>
     <Modal
       isOpen={isOpen}
       onClose={onClose}
@@ -446,5 +488,9 @@ export const ModalPagarReceber: React.FC<ModalPagarReceberProps> = ({
 
       </form>
     </Modal>
+    {conferencia && (
+      <ModalPagamentoJaImportado itens={conferencia} onConfirmar={baixar} onCancelar={() => setConferencia(null)} />
+    )}
+    </>
   );
 };

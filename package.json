@@ -47,7 +47,9 @@
     "test:38": "tsx scripts/test_parte_38.ts",
     "test:39": "tsx scripts/test_parte_39.ts",
     "test:40": "tsx scripts/test_parte_40.ts",
-    "test:41": "tsx scripts/test_parte_41.ts"
+    "test:41": "tsx scripts/test_parte_41.ts",
+    "test:42": "tsx scripts/test_parte_42.ts",
+    "test:42s": "tsx --import ./scripts/_mock/register.mjs scripts/test_parte_42_servico.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

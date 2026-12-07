@@ -23,6 +23,8 @@ import { obterHojeISO } from '../utils/formatters';
 import { obterNomeBanco, extrairCamposOrigem } from '../utils/extrato/observacoesHelper';
 import { Modal } from '../components/Modal';
 import { ModalPagarReceber } from '../components/ModalPagarReceber';
+import { ModalPagamentoJaImportado, type ItemConferencia } from '../components/ModalPagamentoJaImportado';
+import { ModalDuplicidades } from '../components/ModalDuplicidades';
 import { ModalConfirmarExclusao } from '../components/ModalConfirmarExclusao';
 import { ImportarExtratoModal } from '../components/ImportarExtratoModal';
 import {
@@ -105,6 +107,9 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
   // MODAIS & SELEÇÃO
   const [modalAberto, setModalAberto] = useState(false);
   const [lancamentoEditando, setLancamentoEditando] = useState<Lancamento | null>(null);
+  // Parte 42: pagamento novo que talvez já esteja no extrato importado
+  const [conferenciaForm, setConferenciaForm] = useState<ItemConferencia[] | null>(null);
+  const [modalDuplicidadesAberto, setModalDuplicidadesAberto] = useState(false);
 
   // Modal de Liquidação / Pagamento com Simulação
   const [modalPagarAberto, setModalPagarAberto] = useState(false);
@@ -365,8 +370,8 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
     setInlineCriarProjeto(false);
   };
 
-  const salvarLancamento = (e: React.FormEvent) => {
-    e.preventDefault();
+  const salvarLancamento = (e: React.FormEvent | null, decisao?: { importadoId: string | null }) => {
+    e?.preventDefault();
     if (!isAdmin) return;
 
     const val = Number(valor);
@@ -379,6 +384,31 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
       alert('Cadastre uma conta bancária antes de criar lançamentos.');
       return;
     }
+
+    // Parte 42: lançamento novo marcado como pago → confere se o banco já mostra este pagamento (extrato importado)
+    if (!decisao && status === 'pago') {
+      const parcelado = modoCondicao === 'parcelado' && totalParcelas > 1 && !lancamentoEditando;
+      const virouPago = !lancamentoEditando || lancamentoEditando.status !== 'pago';
+      if (virouPago) {
+        const tituloPag = parcelado ? `${descricao.trim()} (1/${totalParcelas})` : descricao.trim();
+        const valorPag = parcelado ? +(val / totalParcelas).toFixed(2) : val;
+        const dataPag = dataPagamento || dataVencimento;
+        const achados = dbService.buscarPagamentosImportados({
+          tipo,
+          valor: valorPag,
+          data: dataPag,
+          dataVencimento,
+          contaId: contaEfetivaId,
+          descricao: tituloPag,
+          ignorarIds: lancamentoEditando ? [lancamentoEditando.id] : [],
+        });
+        if (achados.length > 0) {
+          setConferenciaForm([{ chave: 'novo', titulo: tituloPag, valor: valorPag, data: dataPag, correspondencias: achados }]);
+          return;
+        }
+      }
+    }
+    const importadoId = decisao?.importadoId ?? null;
 
     // 1. Parcelamento (gera N parcelas mensais automaticamente)
     if (modoCondicao === 'parcelado' && totalParcelas > 1 && !lancamentoEditando) {
@@ -414,6 +444,7 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
           criado_em: new Date().toISOString(),
         };
         dbService.saveLancamento(novaParcela);
+        if (i === 1 && importadoId) dbService.vincularPagamentoAoImportado(novaParcela.id, importadoId);
       }
     }
     // 2. Recorrência (Parte 23B): cria o MODELO e a 1ª ocorrência na data informada
@@ -463,6 +494,7 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
         criado_em: new Date().toISOString(),
       };
       dbService.saveLancamento(primeiraOcorrencia);
+      if (importadoId) dbService.vincularPagamentoAoImportado(primeiraOcorrencia.id, importadoId);
     }
     // 3. Lançamento Individual / Edição
     else {
@@ -521,8 +553,11 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
             data_pagamento: dataPagamento || lancamentoEditando.data_pagamento,
           });
         }
+        if (importadoId) dbService.vincularPagamentoAoImportado(lancamentoEditando.id, importadoId);
       } else {
         const registro: Lancamento = {
+          // Parte 42: mantém tudo o que o lançamento já tinha (ex.: dados do banco) e só troca o que o formulário edita
+          ...(lancamentoEditando ?? {}),
           id: lancamentoEditando ? lancamentoEditando.id : 'lanc-' + Date.now(),
           tipo,
           descricao: descricao.trim(),
@@ -549,9 +584,11 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
           ...(lancamentoEditando?.funcionario_id ? { funcionario_id: lancamentoEditando.funcionario_id } : {}),
         };
         dbService.saveLancamento(registro);
+        if (importadoId) dbService.vincularPagamentoAoImportado(registro.id, importadoId);
       }
     }
 
+    setConferenciaForm(null);
     fecharModal();
   };
 
@@ -581,6 +618,9 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
 
   // FILTRAGEM UNIFICADA
   const hoje = new Date().toISOString().split('T')[0];
+
+  // Parte 42: pagamentos que já estão registrados duas vezes (um do app e um do extrato)
+  const duplicidades = useMemo(() => dbService.listarDuplicidadesProvaveis(), [lancamentos]);
 
   const lancamentosFiltrados = useMemo(() => {
     return lancamentos.filter((l) => {
@@ -750,6 +790,17 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
                 <UploadCloud className="w-4 h-4 text-[#1A4A85]" />
                 <span>Importar Extrato</span>
               </button>
+
+              {duplicidades.length > 0 && (
+                <button
+                  onClick={() => setModalDuplicidadesAberto(true)}
+                  type="button"
+                  className="flex items-center gap-1.5 px-3 py-2 bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                  title="Pagamentos lançados no app que também vieram do extrato do banco"
+                >
+                  <span>Duplicidades ({duplicidades.length})</span>
+                </button>
+              )}
 
               <button
                 onClick={() => setMaquinetaModalAberto(true)}
@@ -1885,6 +1936,17 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
         tipoOperacao={lancamentoParaLiquidar[0]?.tipo === 'despesa' ? 'pagar' : 'receber'}
         onSucesso={() => carregarDados()}
       />
+
+      <ModalDuplicidades isOpen={modalDuplicidadesAberto} onClose={() => setModalDuplicidadesAberto(false)} duplicidades={duplicidades} />
+
+      {/* PARTE 42: o pagamento digitado já aparece no extrato importado? */}
+      {conferenciaForm && (
+        <ModalPagamentoJaImportado
+          itens={conferenciaForm}
+          onConfirmar={(decisoes) => salvarLancamento(null, { importadoId: decisoes['novo'] ?? null })}
+          onCancelar={() => setConferenciaForm(null)}
+        />
+      )}
 
       {/* MODAL 3: EXCLUSÃO DE PARCELAS ESCOPADA */}
       <ModalConfirmarExclusao

@@ -15,6 +15,7 @@ import {
   prolaboreCadastrado,
 } from '../utils/retiradasSocios';
 import type { FormaPagamento, NaturezaRetirada } from '../types';
+import { ModalPagamentoJaImportado, type ItemConferencia } from '../components/ModalPagamentoJaImportado';
 
 const hojeIso = () => new Date().toISOString().slice(0, 10);
 
@@ -44,6 +45,8 @@ export const Socios: React.FC = () => {
   const [informeSocio, setInformeSocio] = useState<string | null>(null);
   const [erro, setErro] = useState('');
   const [marcando, setMarcando] = useState<{ id: string; socio: string; natureza: NaturezaRetirada | '' } | null>(null);
+  // Parte 42: a retirada digitada já aparece no extrato importado?
+  const [conferencia, setConferencia] = useState<ItemConferencia[] | null>(null);
 
   useEffect(() => {
     const atualizar = () => setVersao((v) => v + 1);
@@ -119,7 +122,7 @@ export const Socios: React.FC = () => {
     setModalAberto(true);
   };
 
-  const salvar = () => {
+  const registrar = (importadoId?: string) => {
     const r = dbService.registrarRetirada({
       socioNome: form.socioNome,
       natureza: form.natureza,
@@ -130,12 +133,32 @@ export const Socios: React.FC = () => {
       formaPagamento: form.forma,
       deliberacao: form.deliberacao,
       observacoes: form.observacoes || undefined,
-    });
+    }, importadoId);
+    setConferencia(null);
     if (!r.ok) {
       setErro(r.erro || 'Não foi possível registrar.');
       return;
     }
     setModalAberto(false);
+  };
+
+  const salvar = () => {
+    // Antes de criar a retirada, confere se o banco já mostra este pagamento (senão sairia duas vezes)
+    const valor = lerValor(form.valor);
+    const achados = valor > 0 && form.data
+      ? dbService.buscarPagamentosImportados({
+          tipo: 'despesa',
+          valor,
+          data: form.data,
+          contaId: form.contaId,
+          descricao: form.socioNome,
+        })
+      : [];
+    if (achados.length > 0) {
+      setConferencia([{ chave: 'retirada', titulo: `Retirada de ${form.socioNome}`, valor, data: form.data, correspondencias: achados }]);
+      return;
+    }
+    registrar();
   };
 
   const cfgEmpresa = { razaoSocial: config.razao_social, cnpj: config.cnpj };
@@ -434,6 +457,14 @@ export const Socios: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      {conferencia && (
+        <ModalPagamentoJaImportado
+          itens={conferencia}
+          onConfirmar={(decisoes) => registrar(decisoes['retirada'] ?? undefined)}
+          onCancelar={() => setConferencia(null)}
+        />
+      )}
 
       <Modal isOpen={!!resumoInforme} onClose={() => setInformeSocio(null)} title={`Informe ${ano}`} maxWidth="lg">
         {resumoInforme && (

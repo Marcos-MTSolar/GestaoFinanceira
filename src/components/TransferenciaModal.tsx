@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ContaBancaria } from '../types';
 import { dbService } from '../services/storage';
 import { Modal } from './Modal';
+import { ModalPagamentoJaImportado, type ItemConferencia } from './ModalPagamentoJaImportado';
 import { ArrowRightLeft, Landmark, AlertCircle } from 'lucide-react';
 
 interface TransferenciaModalProps {
@@ -27,6 +28,7 @@ export const TransferenciaModal: React.FC<TransferenciaModalProps> = ({
   const [data, setData] = useState(new Date().toISOString().split('T')[0]);
   const [observacoes, setObservacoes] = useState('');
   const [erro, setErro] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<ItemConferencia[] | null>(null);
 
   // Sincronizar se a prop mudar
   React.useEffect(() => {
@@ -52,6 +54,17 @@ export const TransferenciaModal: React.FC<TransferenciaModalProps> = ({
       return;
     }
 
+    // Parte 42: avisa se o extrato importado já mostra esta transferência
+    const achados = dbService.buscarTransferenciasImportadas({ contaOrigemId, contaDestinoId, valor: numValor, data });
+    if (achados.length > 0) {
+      setAviso([{ chave: 'transferencia', titulo: 'Transferência entre contas', valor: numValor, data, correspondencias: achados }]);
+      return;
+    }
+    registrarTransferencia(numValor);
+  };
+
+  const registrarTransferencia = (numValor: number) => {
+    setAviso(null);
     const res = dbService.transferirEntreContas({
       contaOrigemId,
       contaDestinoId,
@@ -71,6 +84,7 @@ export const TransferenciaModal: React.FC<TransferenciaModalProps> = ({
   };
 
   return (
+    <>
     <Modal
       isOpen={isOpen}
       onClose={onClose}
@@ -190,5 +204,14 @@ export const TransferenciaModal: React.FC<TransferenciaModalProps> = ({
         </div>
       </form>
     </Modal>
+    {aviso && (
+      <ModalPagamentoJaImportado
+        apenasAviso
+        itens={aviso}
+        onCancelar={() => setAviso(null)}
+        onConfirmar={() => registrarTransferencia(Number(valor))}
+      />
+    )}
+    </>
   );
 };

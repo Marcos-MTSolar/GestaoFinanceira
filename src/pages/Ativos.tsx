@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePrivacy } from '../context/PrivacyContext';
 import { Modal } from '../components/Modal';
 import { OpcaoLancamentoAtivo, type EscolhaLancamento } from '../components/OpcaoLancamentoAtivo';
+import { ModalPagamentoJaImportado, type ItemConferencia } from '../components/ModalPagamentoJaImportado';
 import {
   ROTULO_CATEGORIA_ATIVO,
   ROTULO_FINALIDADE_ATIVO,
@@ -74,6 +75,8 @@ export const Ativos: React.FC = () => {
   const [erro, setErro] = useState('');
   const [venda, setVenda] = useState<{ ativo: Ativo; data: string; valor: string; comprador: string; nf: string; escolha: EscolhaLancamento } | null>(null);
   const [erroVenda, setErroVenda] = useState('');
+  // Parte 42: a compra ou venda que vai virar lançamento já aparece no extrato importado?
+  const [conferenciaAtivo, setConferenciaAtivo] = useState<{ papel: 'compra' | 'venda'; itens: ItemConferencia[] } | null>(null);
 
   useEffect(() => {
     const atualizar = () => setVersao((v) => v + 1);
@@ -124,7 +127,8 @@ export const Ativos: React.FC = () => {
     setModal(true);
   };
 
-  const salvar = () => {
+  const salvar = (escolhaFinal?: EscolhaLancamento) => {
+    const escolhaAtual = escolhaFinal ?? escolhaCompra;
     const novo = !form.id;
     const ativo: Ativo = {
       id: form.id || `ativo-${Date.now()}`,
@@ -153,17 +157,25 @@ export const Ativos: React.FC = () => {
       observacoes: form.observacoes.trim() || undefined,
       criado_em: form.criado_em || new Date().toISOString(),
     };
-    if (novo && escolhaCompra.modo === 'criar' && !escolhaCompra.contaId) return setErro('Escolha a conta de onde saiu o dinheiro da compra.');
-    if (novo && escolhaCompra.modo === 'vincular' && !escolhaCompra.vinculoId) return setErro('Escolha o lançamento da compra ou mude a opção.');
+    if (novo && escolhaAtual.modo === 'criar' && !escolhaAtual.contaId) return setErro('Escolha a conta de onde saiu o dinheiro da compra.');
+    if (novo && escolhaAtual.modo === 'vincular' && !escolhaAtual.vinculoId) return setErro('Escolha o lançamento da compra ou mude a opção.');
+    if (novo && escolhaAtual.modo === 'criar' && !escolhaFinal) {
+      const achados = dbService.buscarPagamentosImportados({ tipo: 'despesa', valor: ativo.valor_compra, data: ativo.data_compra, contaId: escolhaAtual.contaId, descricao: ativo.descricao });
+      if (achados.length > 0) {
+        setConferenciaAtivo({ papel: 'compra', itens: [{ chave: 'ativo', titulo: `Compra: ${ativo.descricao}`, valor: ativo.valor_compra, data: ativo.data_compra, correspondencias: achados }] });
+        return;
+      }
+    }
     const r = dbService.saveAtivo(ativo);
     if (!r.ok || !r.ativo) return setErro(r.erro || 'Não foi possível salvar.');
     let salvo = r.ativo;
-    if (novo && escolhaCompra.modo === 'criar') {
-      const id = dbService.criarLancamentoAtivo({ ativoId: salvo.id, descricao: salvo.descricao, finalidade: salvo.finalidade, papel: 'compra', valor: salvo.valor_compra, data: salvo.data_compra, contaId: escolhaCompra.contaId, forma: escolhaCompra.forma });
+    if (novo && escolhaAtual.modo === 'criar') {
+      const id = dbService.criarLancamentoAtivo({ ativoId: salvo.id, descricao: salvo.descricao, finalidade: salvo.finalidade, papel: 'compra', valor: salvo.valor_compra, data: salvo.data_compra, contaId: escolhaAtual.contaId, forma: escolhaAtual.forma });
       if (id) salvo = dbService.saveAtivo({ ...salvo, lancamento_compra_id: id }).ativo ?? salvo;
-    } else if (novo && escolhaCompra.modo === 'vincular') {
-      if (dbService.vincularLancamentoAtivo(escolhaCompra.vinculoId, salvo, 'compra')) salvo = dbService.saveAtivo({ ...salvo, lancamento_compra_id: escolhaCompra.vinculoId }).ativo ?? salvo;
+    } else if (novo && escolhaAtual.modo === 'vincular') {
+      if (dbService.vincularLancamentoAtivo(escolhaAtual.vinculoId, salvo, 'compra')) salvo = dbService.saveAtivo({ ...salvo, lancamento_compra_id: escolhaAtual.vinculoId }).ativo ?? salvo;
     }
+    setConferenciaAtivo(null);
     setModal(false);
   };
 
@@ -172,12 +184,19 @@ export const Ativos: React.FC = () => {
     setVenda({ ativo: a, data: hoje, valor: '', comprador: '', nf: '', escolha: { ...ESCOLHA_VAZIA, contaId: contas.find((c) => c.ativa)?.id || '' } });
   };
 
-  const confirmarVenda = () => {
+  const confirmarVenda = (escolhaFinal?: EscolhaLancamento) => {
     if (!venda) return;
     const valor = lerValor(venda.valor);
-    const e = venda.escolha;
+    const e = escolhaFinal ?? venda.escolha;
     if (e.modo === 'criar' && !e.contaId) return setErroVenda('Escolha a conta onde o dinheiro entrou.');
     if (e.modo === 'vincular' && !e.vinculoId) return setErroVenda('Escolha o lançamento da venda ou mude a opção.');
+    if (e.modo === 'criar' && !escolhaFinal) {
+      const achados = dbService.buscarPagamentosImportados({ tipo: 'receita', valor, data: venda.data, contaId: e.contaId, descricao: venda.ativo.descricao });
+      if (achados.length > 0) {
+        setConferenciaAtivo({ papel: 'venda', itens: [{ chave: 'ativo', titulo: `Venda: ${venda.ativo.descricao}`, valor, data: venda.data, correspondencias: achados }] });
+        return;
+      }
+    }
     const r = dbService.saveAtivo({ ...venda.ativo, status: 'vendido', data_venda: venda.data, valor_venda: valor, comprador: venda.comprador.trim() || undefined, nf_venda: venda.nf.trim() || undefined });
     if (!r.ok || !r.ativo) return setErroVenda(r.erro || 'Não foi possível registrar a venda.');
     let salvo = r.ativo;
@@ -187,6 +206,7 @@ export const Ativos: React.FC = () => {
     } else if (e.modo === 'vincular') {
       if (dbService.vincularLancamentoAtivo(e.vinculoId, salvo, 'venda')) salvo = dbService.saveAtivo({ ...salvo, lancamento_venda_id: e.vinculoId }).ativo ?? salvo;
     }
+    setConferenciaAtivo(null);
     setVenda(null);
   };
 
@@ -394,7 +414,7 @@ export const Ativos: React.FC = () => {
           {erro && <p className="text-red-600">{erro}</p>}
           <div className="flex justify-end gap-2">
             <button onClick={() => setModal(false)} className="rounded border border-slate-300 px-3 py-2">Cancelar</button>
-            <button onClick={salvar} className="rounded bg-emerald-600 px-3 py-2 font-medium text-white hover:bg-emerald-700">Salvar</button>
+            <button onClick={() => salvar()} className="rounded bg-emerald-600 px-3 py-2 font-medium text-white hover:bg-emerald-700">Salvar</button>
           </div>
         </div>
       </Modal>
@@ -418,11 +438,26 @@ export const Ativos: React.FC = () => {
             {erroVenda && <p className="text-red-600">{erroVenda}</p>}
             <div className="flex justify-end gap-2">
               <button onClick={() => setVenda(null)} className="rounded border border-slate-300 px-3 py-2">Cancelar</button>
-              <button onClick={confirmarVenda} className="rounded bg-emerald-600 px-3 py-2 font-medium text-white hover:bg-emerald-700">Confirmar venda</button>
+              <button onClick={() => confirmarVenda()} className="rounded bg-emerald-600 px-3 py-2 font-medium text-white hover:bg-emerald-700">Confirmar venda</button>
             </div>
           </div>
         )}
       </Modal>
+
+      {conferenciaAtivo && (
+        <ModalPagamentoJaImportado
+          itens={conferenciaAtivo.itens}
+          onCancelar={() => setConferenciaAtivo(null)}
+          onConfirmar={(decisoes) => {
+            const importadoId = decisoes['ativo'] ?? null;
+            if (conferenciaAtivo.papel === 'compra') {
+              salvar(importadoId ? { ...escolhaCompra, modo: 'vincular', vinculoId: importadoId } : { ...escolhaCompra, modo: 'criar' });
+            } else if (venda) {
+              confirmarVenda(importadoId ? { ...venda.escolha, modo: 'vincular', vinculoId: importadoId } : { ...venda.escolha, modo: 'criar' });
+            }
+          }}
+        />
+      )}
     </div>
   );
 };

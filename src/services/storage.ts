@@ -134,6 +134,16 @@ import { dadosCadastraisPadrao, VERSAO_DOCUMENTOS } from '../utils/dadosEmpresa'
 import { revisarCategoriasGenericas, type ResultadoRevisao } from '../utils/revisaoCategorias';
 import { ativoForaDoResultado, categoriaDoLancamentoAtivo, montarLancamentoAtivo, statusInicial, validarAtivo } from '../utils/ativos';
 import { CATEGORIA_RETIRADA, retiradaForaDoResultado, montarLancamentoRetirada, montarRetirada, validarRetirada, type ParamsLancamentoRetirada } from '../utils/retiradasSocios';
+import {
+  acharDuplicidadesProvaveis,
+  buscarPagamentosImportados,
+  buscarTransferenciasImportadas,
+  ehImportadoSemVinculo,
+  mesclarPagamentoComImportado,
+  type CorrespondenciaImportada,
+  type DuplicidadeProvavel,
+  type PagamentoParaConferir,
+} from '../utils/pagamentoImportado';
 
 // Nomes das coleções do Firestore
 const FIRESTORE_COLLECTIONS = {
@@ -1266,6 +1276,75 @@ export const dbService = {
     return this.liquidarLancamento({ id, dataPagamento, contaId });
   },
 
+  /** Procura, entre os lançamentos vindos do extrato, o mesmo pagamento que está sendo lançado ou baixado agora (Parte 42). */
+  buscarPagamentosImportados(p: PagamentoParaConferir): CorrespondenciaImportada[] {
+    return buscarPagamentosImportados(cacheLancamentos, p);
+  },
+
+  /** Transferência digitada no app que talvez já esteja no extrato importado (só para avisar). */
+  buscarTransferenciasImportadas(p: { contaOrigemId: string; contaDestinoId: string; valor: number; data: string }): CorrespondenciaImportada[] {
+    return buscarTransferenciasImportadas(cacheLancamentos, p);
+  },
+
+  /** Pagamentos que já estão duplicados hoje (um do app e um do extrato, mesmo valor, conta e data próxima). */
+  listarDuplicidadesProvaveis(): DuplicidadeProvavel[] {
+    return acharDuplicidadesProvaveis(cacheLancamentos);
+  },
+
+  /**
+   * Liga um pagamento do app (lançado ou baixado à mão) ao lançamento que já veio do extrato, em vez de pagar duas vezes (Parte 42).
+   * O lançamento do app fica (descrição, categoria, projeto) com a data, a conta, o valor e os dados do banco; o do extrato é apagado.
+   * Guarda um retorno no lote de importação, para o "Desfazer importação" não deixar dado do banco sobrando.
+   */
+  vincularPagamentoAoImportado(lancamentoId: string, importadoId: string): Lancamento | null {
+    if (!isCarregadoState || !this.isUsuarioAdmin()) return null;
+    const p = cacheLancamentos.find((x) => x.id === lancamentoId);
+    const i = cacheLancamentos.find((x) => x.id === importadoId);
+    if (!p || !i || p.id === i.id || !ehImportadoSemVinculo(i) || p.tipo !== i.tipo) return null;
+
+    // O cache é atualizado na hora (e não só depois de gravar), para que dois vínculos seguidos do mesmo lote não se sobrescrevam.
+    const lote = cacheImportacoes.find((x) => x.id === i.origem_importacao?.lote_id);
+    if (lote && !(lote.snapshot_enriquecidos || []).some((sn) => sn.lancamentoId === p.id)) {
+      const loteAtualizado: RegistroImportacao = {
+        ...lote,
+        atualizado_em: new Date().toISOString(),
+        snapshot_enriquecidos: [
+          ...(lote.snapshot_enriquecidos || []),
+          {
+            lancamentoId: p.id,
+            descricaoAnterior: p.descricao,
+            origemImportacaoAnterior: p.origem_importacao ?? undefined,
+            observacoesAnterior: p.observacoes || '',
+            statusAnterior: p.status,
+            dataPagamentoAnterior: p.data_pagamento ?? null,
+            contaIdAnterior: p.conta_id,
+            agendamentoAnterior: p.agendamento ?? undefined,
+            valorAnterior: p.valor,
+            valorOriginalAnterior: p.valor_original ?? null,
+            jurosMultaAnterior: p.juros_multa ?? null,
+            descontoAnterior: p.desconto ?? null,
+          },
+        ],
+      };
+      const idxLote = cacheImportacoes.findIndex((x) => x.id === lote.id);
+      if (idxLote >= 0) cacheImportacoes[idxLote] = loteAtualizado;
+      setDoc(doc(db, FIRESTORE_COLLECTIONS.IMPORTOES, lote.id), loteAtualizado, { merge: true }).catch((e) =>
+        console.warn('Erro async vincularPagamentoAoImportado (lote):', e)
+      );
+      notify('importacoes');
+    }
+
+    const salvo = this.saveLancamento(mesclarPagamentoComImportado(p, i));
+    this.deleteLancamento(i.id);
+    this.registrarAlteracao(
+      'sistema',
+      'edicao',
+      'Pagamento ligado ao lançamento do extrato (sem duplicar)',
+      `${p.descricao} • R$ ${i.valor.toFixed(2)} • extrato: ${i.descricao} (${i.data_pagamento || i.data_vencimento})`
+    );
+    return salvo;
+  },
+
   estornarLancamento(id: string): Lancamento | null {
     const target = cacheLancamentos.find((l) => l.id === id);
     if (!target) return null;
@@ -1604,7 +1683,7 @@ export const dbService = {
   },
 
   /** Registra uma retirada nova como despesa paga ou pendente. Só administrador, depois do carregamento. */
-  registrarRetirada(p: Omit<ParamsLancamentoRetirada, 'natureza'> & { natureza: NaturezaRetirada | '' }): { ok: boolean; erro?: string } {
+  registrarRetirada(p: Omit<ParamsLancamentoRetirada, 'natureza'> & { natureza: NaturezaRetirada | '' }, importadoId?: string): { ok: boolean; erro?: string } {
     if (!isCarregadoState || !this.isUsuarioAdmin()) return { ok: false, erro: 'Aguarde o carregamento e confirme que você é administrador.' };
     const socios = this.getDadosCadastrais().socios;
     const erro = validarRetirada(p, socios);
@@ -1612,6 +1691,7 @@ export const dbService = {
     const lanc = montarLancamentoRetirada({ ...p, natureza: p.natureza });
     lanc.categoria_id = this.categoriaDaRetirada(p.natureza);
     this.saveLancamento(lanc);
+    if (importadoId) this.vincularPagamentoAoImportado(lanc.id, importadoId);
     this.registrarAlteracao('sistema', 'criacao', `Retirada de sócio registrada: ${p.socioNome}`, `${p.natureza} • R$ ${p.valor.toFixed(2)} • ${p.data}`);
     return { ok: true };
   },
@@ -4843,6 +4923,12 @@ export const dbService = {
       if (snap.agendamentoAnterior !== undefined) {
         updateData.agendamento = snap.agendamentoAnterior;
       }
+      if (snap.valorAnterior !== undefined) {
+        updateData.valor = snap.valorAnterior;
+        updateData.valor_original = snap.valorOriginalAnterior ?? null;
+        updateData.juros_multa = snap.jurosMultaAnterior ?? null;
+        updateData.desconto = snap.descontoAnterior ?? null;
+      }
 
       todasOperacoes.push({
         tipo: 'update',
@@ -4895,6 +4981,14 @@ export const dbService = {
           data_pagamento: snap.dataPagamentoAnterior !== undefined ? snap.dataPagamentoAnterior : cacheLancamentos[idx].data_pagamento,
           conta_id: snap.contaIdAnterior || cacheLancamentos[idx].conta_id,
           agendamento: snap.agendamentoAnterior !== undefined ? snap.agendamentoAnterior : cacheLancamentos[idx].agendamento,
+          ...(snap.valorAnterior !== undefined
+            ? {
+                valor: snap.valorAnterior,
+                valor_original: snap.valorOriginalAnterior ?? undefined,
+                juros_multa: snap.jurosMultaAnterior ?? undefined,
+                desconto: snap.descontoAnterior ?? undefined,
+              }
+            : {}),
         };
       }
     }
