@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Undo2, Wand2 } from 'lucide-react';
 import { dbService, subscribe } from '../services/storage';
 import { usePrivacy } from '../context/PrivacyContext';
-import { contarPorCategoria, lancamentosRevisados, montarCsvRevisao, ROTULO_ORIGEM_REVISAO } from '../utils/revisaoCategorias';
+import { ehCategoriaGenerica, contarPorCategoria, lancamentosRevisados, montarCsvRevisao, ROTULO_ORIGEM_REVISAO } from '../utils/revisaoCategorias';
 import type { Lancamento } from '../types';
 
 interface Props {
@@ -80,7 +80,7 @@ export const RevisaoCategorias: React.FC<Props> = ({ isAdmin }) => {
 
   const linha = (l: Lancamento) => {
     const s = origemPorId.get(l.id);
-    const opcoes = categorias.filter((c) => c.tipo === l.tipo);
+    const opcoes = categorias.filter((c) => c.tipo === l.tipo && !ehCategoriaGenerica(c, true));
     return (
       <tr key={l.id} className="border-t border-slate-100 align-top">
         <td className="p-2">

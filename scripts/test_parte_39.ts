@@ -46,7 +46,8 @@ igual(t.documento, '12345678901', 'documento passa adiante');
 igual(t.mensagemUsuario, 'almoço equipe', 'observação vira mensagem');
 igual(lancamentoParaTransacao(L('y', { tipo: 'receita' })).tipo, 'credito', 'receita vira crédito');
 igual(chaveDescricao(L('k', com('Posto Ipiranga 123'))), 'POSTO IPIRANGA', 'chave ignora números e acentos');
-igual(chaveDescricao(L('k2', { descricao: 'Pix  enviado', origem_importacao: undefined })), 'PIX ENVIADO', 'sem importação usa a descrição');
+igual(chaveDescricao(L('k2', { descricao: 'Pix  enviado', origem_importacao: undefined })), '', 'sem contraparte não há chave (descrição do banco não prova nada)');
+igual(chaveDescricao(L('k3', { ...com('AB') })), '', 'nome curto demais não vira chave');
 
 // --- Revisão ---
 const classificados = [

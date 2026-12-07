@@ -79,11 +79,14 @@ export function lancamentoParaTransacao(l: Lancamento): TransacaoExtrato {
   };
 }
 
-/** Chave para reconhecer o mesmo favorecido ou descrição em lançamentos diferentes. */
+/**
+ * Chave para reconhecer o mesmo favorecido em lançamentos diferentes. Usa só o nome da contraparte:
+ * descrições do banco como "PIX RECEBIDO" são iguais para gastos de naturezas totalmente diferentes e não podem servir de prova.
+ */
 export function chaveDescricao(l: Lancamento): string {
-  const o = l.origem_importacao;
-  const base = o?.contraparte || o?.descricao_original || l.descricao || '';
-  return normalizar(base).replace(/\b\d+\b/g, '').replace(/\s+/g, ' ').trim();
+  const base = l.origem_importacao?.contraparte || '';
+  const k = normalizar(base).replace(/\b\d+\b/g, '').replace(/\s+/g, ' ').trim();
+  return k.length >= 4 ? k : '';
 }
 
 const CONFIANCA: Record<OrigemRevisao, 'alta' | 'media'> = {
