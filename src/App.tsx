@@ -21,6 +21,7 @@ import { CustosFixos } from './pages/CustosFixos';
 import { Socios } from './pages/Socios';
 import { Ativos } from './pages/Ativos';
 import { Projetos } from './pages/Projetos';
+import { VendasMtsolar } from './pages/VendasMtsolar';
 import { Relatorios } from './pages/Relatorios';
 import { Cadastros } from './pages/Cadastros';
 import { Configuracoes } from './pages/Configuracoes';
@@ -32,6 +33,7 @@ const TITULOS_PAGINAS: Record<PaginaId, string> = {
   pagar: 'Contas a Pagar',
   receber: 'Contas a Receber',
   projetos: 'Projetos Fotovoltaicos',
+  vendasmtsolar: 'Vendas do MTSolar',
   funcionarios: 'Funcionários & Folha',
   custosfixos: 'Custos Fixos',
   socios: 'Retiradas dos Sócios',
@@ -165,6 +167,8 @@ const AppContent: React.FC = () => {
         );
       case 'projetos':
         return <Projetos />;
+      case 'vendasmtsolar':
+        return <VendasMtsolar />;
       case 'funcionarios':
         return <Funcionarios />;
       case 'custosfixos':

@@ -10,6 +10,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "lint:hooks": "eslint \"src/**/*.{ts,tsx}\"",
+    "test:vendas": "tsx scripts/test_vendas_mtsolar.ts",
     "test:isolamento": "tsx scripts/test_isolamento_importacao.ts",
     "test:15h": "tsx scripts/test_parte_15H.ts",
     "test:15i": "tsx scripts/test_parte_15I.ts",
