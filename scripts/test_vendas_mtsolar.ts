@@ -37,6 +37,8 @@ const ind = montarLancamentosDaVenda({ ...venda, forma_pagamento: 'avista', paga
 ok(ind.length === 2 && ind[0].valor === 25000 && ind[1].valor === 1500 && ind[1].descricao.includes('repasse ao amigo'), 'indicação: comissão única 6% com repasse descrito');
 const boletoTotal = montarLancamentosDaVenda({ ...venda, forma_pagamento: 'avista', pagamento: { modo: 'boleto', boleto_tipo: 'total', valor_total: 24000 }, comissao: null }, opt);
 ok(boletoTotal.length === 1 && boletoTotal[0].valor === 24000 && boletoTotal[0].forma_pagamento === 'boleto', 'boleto total: 1 recebimento');
+const comPremio = montarLancamentosDaVenda({ ...venda, comissao: { valor_vendedor: 250, valor_amigo: 0, premio_meta: 1000 } }, opt);
+ok(comPremio.length === 3 && comPremio[2].id === 'lanc-mtsolar-12-premio' && comPremio[2].valor === 1000 && comPremio[2].tipo === 'despesa', 'prêmio de meta vira despesa única');
 const lancs = [...fin].map((l, i) => ({ ...l, status: i === 1 ? 'pago' : 'pendente' }) as any);
 const plano = planejarCancelamento(lancs, 12);
 ok(plano.cancelados.length === 1 && plano.jaPagos.length === 1 && plano.avisos[0].includes('descontar na próxima comissão'), 'cancelamento: cancela pendente e avisa comissão paga');

@@ -35,7 +35,7 @@ export interface VendaMtsolar {
   indicacao?: { ativa: boolean; nome_amigo?: string | null };
   /**
    * Comissão congelada pelo MTSolar no momento da aprovação (Parte 3 do MTSolar preenche):
-   * { valor_vendedor, valor_amigo, percentual_vendedor, percentual_amigo, meta_batida }.
+   * { valor_vendedor, valor_amigo, percentual_vendedor, percentual_amigo, meta_batida_antes, premio_meta }.
    * O vendedor recebe valor_vendedor + valor_amigo e repassa o valor_amigo ao amigo que indicou.
    */
   comissao?: Record<string, any> | null;
@@ -199,6 +199,16 @@ export function montarLancamentosDaVenda(v: VendaMtsolar, o: OpcoesLancamentosVe
       descricao: `Comissão ${v.vendedor?.nome || 'vendedor'} · ${cliente}${amigo}`, valor: comissaoTotal,
       data_vencimento: o.hojeISO, forma_pagamento: 'PIX', categoria_id: o.categoriaComissao,
       observacoes: 'Comissão devida na aprovação da venda (valor congelado no MTSolar).',
+    });
+  }
+  const premio = c ? r2(Number(c.premio_meta) || 0) : 0;
+  if (premio > 0) {
+    out.push({
+      id: `lanc-mtsolar-${v.project_id}-premio`, tipo: 'despesa', status: 'pendente', data_pagamento: null, conta_id: o.contaId,
+      projeto_id: projetoId, funcionario_id: o.funcionarioId, recorrencia: 'nenhuma', origem: 'manual', criado_em: criado,
+      descricao: `Prêmio de meta ${v.vendedor?.nome || 'vendedor'} · ${cliente}`, valor: premio,
+      data_vencimento: o.hojeISO, forma_pagamento: 'PIX', categoria_id: o.categoriaComissao,
+      observacoes: 'Prêmio único por bater a meta do mês (esta venda cruzou a meta). Valor congelado no MTSolar.',
     });
   }
   return out;
