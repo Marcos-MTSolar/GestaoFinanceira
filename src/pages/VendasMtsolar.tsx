@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { dbService } from '../services/storage';
 import { formatarMoeda, formatarDataBR } from '../utils/formatters';
 import { obterHojeISO } from '../utils/formatters';
 import {
-  VendaMtsolar, assinarVendas, confirmarVenda, marcarComoIgnorada, criarVendaDeTeste,
-  descreverPagamento,
+  VendaMtsolar, assinarVendas, confirmarVenda, confirmarCancelamento, marcarComoIgnorada, criarVendaDeTeste,
+  descreverPagamento, valorAReceber,
 } from '../services/vendasMtsolar';
 import { Inbox, CheckCircle2, XCircle, FlaskConical, AlertTriangle } from 'lucide-react';
 
@@ -17,6 +18,8 @@ export const VendasMtsolar: React.FC = () => {
   const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<'pendente' | 'todas'>('pendente');
+  const contas = dbService.getContasBancarias();
+  const [contaId, setContaId] = useState<string>(() => contas[0]?.id || '');
 
   useEffect(() => assinarVendas(setVendas, () => setErro('Não foi possível ler as vendas. Verifique se as regras do Firestore foram publicadas.')), []);
 
@@ -25,7 +28,7 @@ export const VendasMtsolar: React.FC = () => {
 
   const executar = async (id: string, fn: () => Promise<unknown>, ok: string) => {
     setOcupado(id); setMsg(null);
-    try { await fn(); setMsg({ tipo: 'ok', texto: ok }); }
+    try { const r = await fn(); setMsg(typeof r === 'object' && r && 'texto' in (r as any) ? (r as any) : { tipo: 'ok', texto: ok }); }
     catch (e: any) { setMsg({ tipo: 'erro', texto: e?.message || 'Não foi possível concluir.' }); }
     finally { setOcupado(null); }
   };
@@ -87,6 +90,15 @@ export const VendasMtsolar: React.FC = () => {
             </div>
             <div className="mt-3 text-sm text-slate-600 space-y-0.5">
               <p>Pagamento: {descreverPagamento(v)}</p>
+              {v.forma_pagamento === 'financiamento' && (
+                <p>
+                  Valor total da venda (informativo): {formatarMoeda(Number(v.valor_total) || 0)} · <b>A receber (NF de serviço): {valorAReceber(v) > 0 ? formatarMoeda(valorAReceber(v)) : 'não informado'}</b>
+                </p>
+              )}
+              {v.comissao && (Number(v.comissao.valor_vendedor) > 0 || Number(v.comissao.valor_amigo) > 0) && (
+                <p>Comissão: {formatarMoeda((Number(v.comissao.valor_vendedor) || 0) + (Number(v.comissao.valor_amigo) || 0))}{Number(v.comissao.valor_amigo) > 0 ? ` (inclui ${formatarMoeda(Number(v.comissao.valor_amigo))} de repasse ao amigo)` : ''}</p>
+              )}
+              {v.avisos_cancelamento?.map((a, i) => <p key={i} className="text-amber-700 font-semibold">{a}</p>)}
               {v.kit_fornecedor && <p>Fornecedor do kit: {v.kit_fornecedor}</p>}
               {v.nf_solicitada != null && <p>Nota fiscal: {v.nf_solicitada ? 'solicitada' : 'não solicitada'}</p>}
               {v.indicacao?.ativa && <p>Venda por indicação{v.indicacao.nome_amigo ? ` de ${v.indicacao.nome_amigo}` : ''}</p>}
@@ -94,22 +106,39 @@ export const VendasMtsolar: React.FC = () => {
             {v.status_caixa === 'pendente' && (
               <div className="mt-3 flex flex-wrap gap-2">
                 {v.tipo === 'venda_aprovada' ? (
+                  <>
+                    <select value={contaId} onChange={(e) => setContaId(e.target.value)} className="text-sm border border-slate-200 rounded-lg px-2 py-1.5" aria-label="Conta que vai receber">
+                      {contas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                    </select>
+                    <button
+                      type="button" disabled={!isAdmin || ocupado === v.id || !contaId || (v.forma_pagamento === 'financiamento' && !(valorAReceber(v) > 0))}
+                      onClick={() => executar(v.id, async () => {
+                        const r = await confirmarVenda(v, email, obterHojeISO(), contaId);
+                        return { tipo: 'ok', texto: `Venda confirmada: projeto, cliente e ${r.lancamentos} lançamento(s) pendente(s) criados. Confira datas e valores em Contas a Receber.` };
+                      }, 'Venda confirmada.')}
+                      className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-[#003064] text-white disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-4 h-4" /> Confirmar e lançar
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button" disabled={!isAdmin || ocupado === v.id}
-                    onClick={() => executar(v.id, () => confirmarVenda(v, email, obterHojeISO()), 'Venda confirmada: projeto e cliente criados.')}
-                    className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-[#003064] text-white disabled:opacity-50"
+                    onClick={() => executar(v.id, async () => {
+                      const r = await confirmarCancelamento(v, email);
+                      return { tipo: r.avisos.length ? 'erro' : 'ok', texto: `Cancelamento tratado: ${r.cancelados.length} lançamento(s) pendente(s) cancelado(s).${r.avisos.length ? ' ' + r.avisos.join(' ') : ''}` };
+                    }, 'Cancelamento tratado.')}
+                    className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-red-700 text-white disabled:opacity-50"
                   >
-                    <CheckCircle2 className="w-4 h-4" /> Confirmar e criar projeto
+                    <XCircle className="w-4 h-4" /> Cancelar lançamentos da venda
                   </button>
-                ) : (
-                  <p className="text-xs text-slate-500">O tratamento de cancelamento entra na próxima parte. Por enquanto, marque como tratada depois de ajustar à mão.</p>
                 )}
                 <button
                   type="button" disabled={!isAdmin || ocupado === v.id}
                   onClick={() => executar(v.id, () => marcarComoIgnorada(v, email), 'Venda marcada como ignorada.')}
                   className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50"
                 >
-                  <XCircle className="w-4 h-4" /> {v.tipo === 'venda_aprovada' ? 'Ignorar' : 'Marcar como tratada'}
+                  <XCircle className="w-4 h-4" /> Ignorar
                 </button>
               </div>
             )}
