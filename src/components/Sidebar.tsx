@@ -17,7 +17,8 @@ import {
   Settings,
   X,
   Sparkles,
-  CalendarClock
+  CalendarClock,
+  Inbox
 } from 'lucide-react';
 
 export type PaginaId =
@@ -31,6 +32,7 @@ export type PaginaId =
   | 'socios'
   | 'ativos'
   | 'projetos'
+  | 'vendasmtsolar'
   | 'relatorios'
   | 'cadastros'
   | 'configuracoes';
@@ -69,6 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'pagar', label: 'Contas a Pagar', icone: ArrowDownCircle },
     { id: 'receber', label: 'Contas a Receber', icone: ArrowUpCircle },
     { id: 'projetos', label: 'Projetos', icone: SunMedium },
+    { id: 'vendasmtsolar', label: 'Vendas do MTSolar', icone: Inbox },
     { id: 'funcionarios', label: 'Funcionários', icone: Users },
     { id: 'custosfixos', label: 'Custos Fixos', icone: CalendarClock },
     { id: 'socios', label: 'Sócios', icone: UserCheck },

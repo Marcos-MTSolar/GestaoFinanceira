@@ -44,5 +44,8 @@ service cloud.firestore {
 
     // Parte 37: veículos e equipamentos (compra, custos, venda e vencimentos)
     match /ativos/{id}              { allow read: if isAuthorized(); allow write: if isAdmin(); }
+
+    // Caixa de entrada das vendas do app MTSolar. O MTSolar grava pelo servidor (conta de serviço ignora estas regras).
+    match /vendas_mtsolar/{id}      { allow read: if isAuthorized(); allow write: if isAdmin(); }
   }
 }
