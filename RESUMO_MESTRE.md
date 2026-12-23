@@ -2116,6 +2116,13 @@ pm run build:** Sucesso absoluto (dist gerado em 1.83s).
 - **Testes:** `npm run test:42` (57, regras puras) e `npm run test:42s` (41, serviço de dados de verdade com Firestore falso em `scripts/_mock`: ligar, saldo, desfazer importação, retirada, permissão). Regressão 22a, 24c, 27 a 41 e isolamento passam.
 - **Limites:** a conferência é por valor exato e data próxima; dois pagamentos de mesmo valor na mesma semana pedem a escolha na janela. Pagamento parcial (valor diferente do extrato) não é encontrado. O Santander e o Sicoob importados antes desta Parte seguem como estão até a pessoa usar "Duplicidades" ou baixar o título.
 
+### PARTE 43 – Venda no cartão lançada pelo valor total
+- **Data e Hora:** 23/12/2026
+- **Objetivo:** a venda do MTSolar paga no cartão gerava uma conta a receber por parcela do cliente. Quem parcela é a operadora; a empresa recebe o valor total.
+- **Solução:** `montarLancamentosDaVenda` cria 1 receita pendente com o `valor_total`; as parcelas do cliente ficam só na observação. Financiamento já era 1 receita (NF de serviço). Vendas já confirmadas não são alteradas.
+- **Arquivos:** `src/services/vendasMtsolar.ts`, `scripts/test_vendas_mtsolar.ts`.
+- **Testes:** `npm run test:vendas`.
+
 PENDÊNCIAS CONHECIDAS (07/12/2026)
 - **Extratos antigos (lembrete):** os lançamentos de meses anteriores a 07/09/2026 vieram só do Excel do Santander, sem nomes. Baixar no internet banking os extratos detalhados (OFX ou PDF) do Santander de jan a set/2026, do Sicoob de 20 a 30/11 e a lacuna do Santander de 17/10 a 18/11, e do Mercado Pago, para classificar em Cadastros > Revisar categorias.
 - **firestore.rules:** resolvido em 07/12/2026 (ver adendo acima). Falta só testar o cadastro de um veículo no app.

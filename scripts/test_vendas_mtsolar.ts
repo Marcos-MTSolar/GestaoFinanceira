@@ -32,7 +32,8 @@ const fin = montarLancamentosDaVenda({ ...venda, comissao: { valor_vendedor: 250
 ok(fin.length === 2 && fin[0].valor === 9000 && fin[0].tipo === 'receita' && fin[1].valor === 250 && fin[1].tipo === 'despesa', 'financiamento: 1 receita (NF) + 1 comissão');
 ok(fin[0].id === 'lanc-mtsolar-12-rec-1' && fin[1].id === 'lanc-mtsolar-12-com', 'ids determinísticos dos lançamentos');
 const cart = montarLancamentosDaVenda({ ...venda, forma_pagamento: 'cartao', pagamento: { banco_maquineta: 'Stone', parcelas_qtd: 3, valor_parcela: 100 }, comissao: null }, opt);
-ok(cart.length === 3 && cart[2].data_vencimento === '2027-03-12' && cart[0].total_parcelas === 3, 'cartão: 3 parcelas mensais');
+ok(cart.length === 1 && cart[0].valor === 25000 && cart[0].data_vencimento === '2026-12-12' && !cart[0].total_parcelas && cart[0].id === 'lanc-mtsolar-12-rec-1', 'cartão parcelado: 1 recebimento do valor total');
+ok(cart[0].descricao === 'Cartão Stone · Maria' && !!cart[0].observacoes?.includes('3x de R$ 100,00'), 'cartão: parcelamento do cliente fica só na observação');
 const ind = montarLancamentosDaVenda({ ...venda, forma_pagamento: 'avista', pagamento: { modo: 'uma_vez' }, comissao: { valor_vendedor: 250, valor_amigo: 1250 }, indicacao: { ativa: true, nome_amigo: 'João' } }, opt);
 ok(ind.length === 2 && ind[0].valor === 25000 && ind[1].valor === 1500 && ind[1].descricao.includes('repasse ao amigo'), 'indicação: comissão única 6% com repasse descrito');
 const boletoTotal = montarLancamentosDaVenda({ ...venda, forma_pagamento: 'avista', pagamento: { modo: 'boleto', boleto_tipo: 'total', valor_total: 24000 }, comissao: null }, opt);

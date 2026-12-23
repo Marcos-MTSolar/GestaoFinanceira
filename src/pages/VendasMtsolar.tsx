@@ -90,6 +90,9 @@ export const VendasMtsolar: React.FC = () => {
             </div>
             <div className="mt-3 text-sm text-slate-600 space-y-0.5">
               <p>Pagamento: {descreverPagamento(v)}</p>
+              {v.tipo === 'venda_aprovada' && v.forma_pagamento === 'cartao' && !(valorAReceber(v) > 0) && (
+                <p className="text-xs font-semibold text-amber-700">Atenção: valor total zerado nesta venda de cartão. Peça ao vendedor para corrigir no MTSolar antes de confirmar.</p>
+              )}
               {v.forma_pagamento === 'financiamento' && (
                 <p>
                   Valor total da venda (informativo): {formatarMoeda(Number(v.valor_total) || 0)} · <b>A receber (NF de serviço): {valorAReceber(v) > 0 ? formatarMoeda(valorAReceber(v)) : 'não informado'}</b>
@@ -111,7 +114,7 @@ export const VendasMtsolar: React.FC = () => {
                       {contas.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
                     </select>
                     <button
-                      type="button" disabled={!isAdmin || ocupado === v.id || !contaId || (v.forma_pagamento === 'financiamento' && !(valorAReceber(v) > 0))}
+                      type="button" disabled={!isAdmin || ocupado === v.id || !contaId || ((v.forma_pagamento === 'financiamento' || v.forma_pagamento === 'cartao') && !(valorAReceber(v) > 0))}
                       onClick={() => executar(v.id, async () => {
                         const r = await confirmarVenda(v, email, obterHojeISO(), contaId);
                         return { tipo: 'ok', texto: `Venda confirmada: projeto, cliente e ${r.lancamentos} lançamento(s) pendente(s) criados. Confira datas e valores em Contas a Receber.` };
