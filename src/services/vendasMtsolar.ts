@@ -254,6 +254,10 @@ export async function confirmarVenda(
     throw new Error('Financiamento sem o valor da NF de serviço. Peça ao vendedor para informar no MTSolar antes de confirmar.');
   }
 
+  if (v.forma_pagamento === 'cartao' && !(valorAReceber(v) > 0)) {
+    throw new Error('Venda no cartão com valor total zerado. Peça ao vendedor para corrigir o valor no MTSolar antes de confirmar.');
+  }
+
   const projeto = dbService.saveProjeto(montarProjetoDaVenda(v, hojeISO));
 
   const existente = acharContatoPorDocumento(dbService.getContatos(), v.cliente?.cpf_cnpj);
