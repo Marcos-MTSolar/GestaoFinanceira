@@ -136,8 +136,8 @@ export interface OpcoesLancamentosVenda {
 
 /**
  * Lançamentos que a confirmação cria (todos pendentes; ids determinísticos, então confirmar de novo sobrescreve os mesmos).
- * Receita: financiamento = 1 recebimento do valor da NF de serviço; cartão e à vista parcelado/boleto = parcelas mensais;
- * à vista de uma vez e boleto total = 1 recebimento. Comissão: despesa única (vendedor + repasse do amigo).
+ * Receita: financiamento = 1 recebimento do valor da NF de serviço; cartão = 1 recebimento do valor total (o parcelamento é entre
+ * o cliente e a operadora); à vista parcelado/boleto = parcelas mensais; à vista de uma vez e boleto total = 1 recebimento. Comissão: despesa única (vendedor + repasse do amigo).
  */
 export function montarLancamentosDaVenda(v: VendaMtsolar, o: OpcoesLancamentosVenda): Lancamento[] {
   const out: Lancamento[] = [];
@@ -163,12 +163,12 @@ export function montarLancamentosDaVenda(v: VendaMtsolar, o: OpcoesLancamentosVe
       });
     }
   };
-  const unico = (valor: number, forma: Lancamento['forma_pagamento'], rotulo: string, natureza: 'venda' | 'servico') => {
+  const unico = (valor: number, forma: Lancamento['forma_pagamento'], rotulo: string, natureza: 'venda' | 'servico', detalhe = '') => {
     out.push({
       ...base, id: `lanc-mtsolar-${v.project_id}-rec-1`, descricao: `${rotulo} · ${cliente}`, valor: r2(valor),
       data_vencimento: o.hojeISO, forma_pagamento: forma,
       categoria_id: natureza === 'servico' ? o.categoriaReceitaServico : o.categoriaReceitaVenda, natureza_receita: natureza,
-      observacoes: 'Criado a partir da venda do MTSolar. Confira a data e o valor.',
+      observacoes: `Criado a partir da venda do MTSolar. Confira a data e o valor.${detalhe}`,
     });
   };
 
@@ -176,9 +176,10 @@ export function montarLancamentosDaVenda(v: VendaMtsolar, o: OpcoesLancamentosVe
     const nf = valorAReceber(v);
     if (nf > 0) unico(nf, 'transferencia', 'Serviço (NF) financiamento' + (p.banco ? ` ${p.banco}` : ''), 'servico');
   } else if (v.forma_pagamento === 'cartao') {
+    // Quem parcela é o cliente com a operadora do cartão: a empresa recebe o valor total de uma vez.
     const q = Number(p.parcelas_qtd) || 0; const vp = Number(p.valor_parcela) || 0;
-    if (q > 0 && vp > 0) parcelado(q, vp, 'cartao', `Cartão${p.banco_maquineta ? ` ${p.banco_maquineta}` : ''}`, 'venda');
-    else unico(Number(v.valor_total) || 0, 'cartao', 'Cartão', 'venda');
+    const detalhe = q > 1 && vp > 0 ? ` Cliente paga à operadora em ${q}x de R$ ${r2(vp).toFixed(2).replace('.', ',')}.` : '';
+    unico(valorAReceber(v), 'cartao', `Cartão${p.banco_maquineta ? ` ${p.banco_maquineta}` : ''}`, 'venda', detalhe);
   } else {
     const q = Number(p.parcelas_qtd) || 0; const vp = Number(p.valor_parcela) || 0;
     if (p.modo === 'parcelado' && q > 0 && vp > 0) parcelado(q, vp, 'PIX', 'Venda à vista parcelada', 'venda');
