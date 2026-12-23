@@ -66,7 +66,7 @@ export const REGRAS_SICOOB: RegraClassificacaoBanco[] = [
     natureza: 'recebimento',
     tipoLancamentoSugerido: 'receita',
     categoriaSugeridaNome: 'Outras receitas',
-    testar: (desc) => /PIX\s*RECEB|CREDITO PIX|CRED PIX|RECEBIMENTO PIX|PIX RECEBID|^DEP DIN|^CR ANT/i.test(desc),
+    testar: (desc) => /PIX\s*RECEB|CREDITO PIX|CRED PIX|RECEBIMENTO PIX|PIX RECEBID|^DEP DIN|^CR ANT|^CRED LIQUIDACAO COBRANCA/i.test(desc),
   },
 
   // -------------------------------------------------------------------------

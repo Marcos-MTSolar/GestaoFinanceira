@@ -5,6 +5,7 @@ import { DefinicaoBanco, ErroBancoNaoSuportado, ExtratoLido } from './tipos';
 import { parsearOfx } from './parsers/ofx';
 import { parsearSantanderXlsx } from './parsers/santanderXlsx';
 import { parsearSicoobPdf } from './parsers/sicoobPdf';
+import { parsearSicoobOfx } from './parsers/sicoobOfx';
 import { parsearMercadoPagoPdf, pareceExtratoMercadoPago, CODIGO_MERCADO_PAGO } from './parsers/mercadoPagoPdf';
 
 /**
@@ -63,13 +64,17 @@ export const BANCO_SANTANDER: DefinicaoBanco = {
 
 /**
  * Definição do Banco Sicoob (Código 756)
- * Suporta formato PDF (Parte 22B)
+ * Suporta formatos PDF (Parte 22B) e OFX
  */
 export const BANCO_SICOOB: DefinicaoBanco = {
   codigo: '756',
   nome: 'Sicoob',
-  formatosSuportados: ['pdf'],
+  formatosSuportados: ['ofx', 'pdf'],
   detectar: (contexto) => {
+    // OFX: código 756 no BANKID
+    if (contexto.formato === 'ofx' && contexto.textoOfx) {
+      return /<BANKID>\s*0*756\b/i.test(contexto.textoOfx);
+    }
     if (contexto.formato !== 'pdf' || !contexto.itensPdf || contexto.itensPdf.length === 0) {
       return false;
     }
@@ -85,6 +90,9 @@ export const BANCO_SICOOB: DefinicaoBanco = {
     return temSicoob && temExtratoContaCorrente;
   },
   parser: async (contexto): Promise<ExtratoLido> => {
+    if (contexto.formato === 'ofx' && contexto.textoOfx) {
+      return parsearSicoobOfx(contexto.textoOfx);
+    }
     if (contexto.formato !== 'pdf') {
       throw new ErroBancoNaoSuportado(`Formato "${contexto.formato}" não é suportado pelo Sicoob.`);
     }

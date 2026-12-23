@@ -50,7 +50,8 @@
     "test:40": "tsx scripts/test_parte_40.ts",
     "test:41": "tsx scripts/test_parte_41.ts",
     "test:42": "tsx scripts/test_parte_42.ts",
-    "test:42s": "tsx --import ./scripts/_mock/register.mjs scripts/test_parte_42_servico.ts"
+    "test:42s": "tsx --import ./scripts/_mock/register.mjs scripts/test_parte_42_servico.ts",
+    "test:sicoob-ofx": "tsx scripts/test_extrato_sicoob_ofx.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
