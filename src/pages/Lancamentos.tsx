@@ -1039,9 +1039,10 @@ export const Lancamentos: React.FC<LancamentosProps> = ({
 
       {/* TABELA DE LANÇAMENTOS */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* A altura limitada mantém a barra de rolagem lateral sempre ao alcance, mesmo em listas longas */}
+        <div className="overflow-auto max-h-[70vh] print:max-h-none print:overflow-visible">
           <table className="w-full text-left text-xs border-collapse">
-            <thead>
+            <thead className="sticky top-0 z-10 shadow-xs print:static">
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold select-none">
                 <th className="py-3 px-4">Tipo</th>
                 
