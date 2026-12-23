@@ -100,7 +100,12 @@ export function decodificarOfxBuffer(buffer: ArrayBuffer): string {
 /**
  * Realiza o parsing de conteúdo OFX (SGML e XML)
  */
-export function parsearOfx(conteudoTexto: string, _bufferOriginal?: ArrayBuffer): ExtratoLido {
+export function parsearOfx(
+  conteudoTexto: string,
+  _bufferOriginal?: ArrayBuffer,
+  /** Ajustes específicos de um banco, aplicados antes de calcular a ordem no dia */
+  ajustarPorBanco?: (bloco: string, memo: string) => Partial<TransacaoExtrato>
+): ExtratoLido {
   const avisos: string[] = [];
 
   // Extrair metadados gerais
@@ -190,9 +195,10 @@ export function parsearOfx(conteudoTexto: string, _bufferOriginal?: ArrayBuffer)
     }
 
     const valor = arredondar2Casas(Math.abs(valorNumerico));
-    const descricaoOriginal = memo;
-    const descricaoNormalizada = normalizarDescricao(memo);
-    const contraparte = extrairContraparteOfx(memo);
+    const ajustes = ajustarPorBanco?.(bloco, memo) ?? {};
+    const descricaoOriginal = ajustes.descricaoOriginal ?? memo;
+    const descricaoNormalizada = normalizarDescricao(descricaoOriginal);
+    const contraparte = ajustes.contraparte ?? extrairContraparteOfx(memo);
 
     let documento: string | undefined = undefined;
     if (checknum && !/^0+$/.test(checknum.trim())) {
@@ -218,7 +224,9 @@ export function parsearOfx(conteudoTexto: string, _bufferOriginal?: ArrayBuffer)
       contraparte,
       documento,
       ordemNoDia,
-      linhaOrigem
+      linhaOrigem,
+      ...ajustes,
+      ...(ajustes.descricaoOriginal !== undefined && { descricaoNormalizada })
     });
   }
 
